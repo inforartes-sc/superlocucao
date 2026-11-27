@@ -20,11 +20,13 @@ import {
   FileText,
   Scale,
   ShieldCheck,
+  Smartphone,
 } from 'lucide-react';
 import { User } from '../types';
 import { useRadio } from '../context/RadioContext';
 import { ContactModal } from './ContactModal';
 import { LegalModal } from './LegalModal';
+import { triggerPwaInstall } from '../utils/pwa';
 
 export type ActiveView = 'landing' | 'dashboard' | 'studio' | 'radio' | 'library' | 'credits' | 'admin';
 
@@ -249,6 +251,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <FileText className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
                       Minhas Faturas & Assinatura
+                    </button>
+                    <button
+                      onClick={async () => {
+                        setMenuOpen(false);
+                        await triggerPwaInstall();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs text-orange-400 hover:text-orange-300 hover:bg-orange-500/10 flex items-center gap-2 cursor-pointer mt-0.5 font-medium transition"
+                    >
+                      <Smartphone className="w-3.5 h-3.5 shrink-0 text-orange-400" />
+                      Instalar Aplicativo (PWA)
                     </button>
                     <button
                       onClick={() => {

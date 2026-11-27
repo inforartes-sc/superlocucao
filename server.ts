@@ -28,6 +28,23 @@ async function startServer() {
 
   // Static assets from public directory (Favicons, social share images, etc.)
   const publicDir = path.resolve(__dirname, 'public');
+
+  // Progressive Web App (PWA) Endpoints
+  app.get('/sw.js', (_req, res) => {
+    const swFile = path.resolve(publicDir, 'sw.js');
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.sendFile(swFile);
+  });
+
+  app.get(['/manifest.json', '/manifest.webmanifest'], (_req, res) => {
+    const manifestFile = path.resolve(publicDir, 'manifest.json');
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(manifestFile);
+  });
+
   app.use(express.static(publicDir));
 
   // Direct Social Share Image Endpoints for WhatsApp, Telegram, Facebook & Twitter

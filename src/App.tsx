@@ -12,6 +12,7 @@ import { User, Project, ProjectNiche } from './types';
 import { createInitialProjectForNiche } from './utils/nicheDefaults';
 import { api, getActiveUserId, setActiveUserId, clearActiveUserId } from './services/api';
 import { RadioBroadcastProvider } from './context/RadioContext';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { ShieldCheck, ArrowLeft, LogOut } from 'lucide-react';
 
 function checkIsAdminUrl(): boolean {
@@ -255,6 +256,8 @@ export function App() {
           onClose={() => setIsAuthModalOpen(false)}
           onSuccess={handleAuthSuccess}
         />
+
+        <PwaInstallBanner />
       </>
     );
   }
@@ -359,6 +362,8 @@ export function App() {
         onClose={() => setIsAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}
       />
+
+      <PwaInstallBanner />
     </RadioBroadcastProvider>
   );
 }
