@@ -992,14 +992,14 @@ export const LandingView: React.FC<LandingViewProps> = ({
               </div>
 
               {/* Main Actions */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto shrink-0">
                 <button
                   type="button"
                   onClick={toggleRadioOnAir}
-                  className={`w-full sm:w-auto px-6 sm:px-6 py-3.5 sm:py-3 rounded-2xl font-black text-sm sm:text-sm flex items-center justify-center gap-2 shadow-xl transition cursor-pointer text-center ${
+                  className={`w-full sm:w-auto min-h-[48px] px-5 sm:px-6 py-2.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-xl transition cursor-pointer text-center whitespace-nowrap shrink-0 ${
                     isRadioOnAir
-                      ? 'bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-600'
-                      : 'bg-gradient-to-r from-orange-500 via-amber-500 to-orange-400 hover:from-orange-400 hover:to-amber-400 text-zinc-950 shadow-orange-500/30 hover:scale-[1.02]'
+                      ? 'bg-gradient-to-r from-red-600 via-rose-600 to-red-500 hover:from-red-500 hover:to-rose-500 text-white shadow-lg shadow-red-600/30 border border-red-400/40 hover:scale-[1.02]'
+                      : 'bg-gradient-to-r from-orange-500 via-amber-500 to-orange-400 hover:from-orange-400 hover:to-amber-400 text-zinc-950 shadow-lg shadow-orange-500/30 hover:scale-[1.02]'
                   }`}
                 >
                   {isRadioOnAir ? (
@@ -1009,18 +1009,18 @@ export const LandingView: React.FC<LandingViewProps> = ({
                     </>
                   ) : (
                     <>
-                      <Play className="w-4 h-4 fill-current shrink-0" />
+                      <Play className="w-4 h-4 fill-current shrink-0 ml-0.5" />
                       <span>LIGAR RÁDIO</span>
                     </>
                   )}
                 </button>
 
-                <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
                   <button
                     type="button"
                     onClick={() => triggerRadioSpot()}
                     disabled={isSpotSpeaking}
-                    className="flex-1 sm:flex-initial px-4 py-3 rounded-2xl bg-[#242938] hover:bg-[#2d3447] disabled:opacity-50 text-orange-300 hover:text-white border border-orange-500/40 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-md text-center"
+                    className="flex-1 sm:flex-initial min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#242938] hover:bg-[#2d3447] disabled:opacity-50 text-orange-300 hover:text-white border border-orange-500/40 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-md text-center whitespace-nowrap shrink-0"
                     title="Disparar a locução imediatamente e ouvir a música abaixar de volume"
                   >
                     <Zap className="w-4 h-4 text-orange-400 shrink-0" />
@@ -1030,7 +1030,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   <button
                     type="button"
                     onClick={handleTriggerChime}
-                    className="px-4 py-3 rounded-2xl bg-[#1f2330] hover:bg-[#282f42] text-amber-300 border border-zinc-700/80 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0"
+                    className="min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#1f2330] hover:bg-[#282f42] text-amber-300 border border-zinc-700/80 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap"
                     title="Tocar gongo clássico de chamada de loja (Ding-Dong)"
                   >
                     <Bell className="w-4 h-4 text-amber-400 shrink-0" />
