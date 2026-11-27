@@ -86,28 +86,17 @@ export const Navbar: React.FC<NavbarProps> = ({
     <>
       <header className="fixed top-0 left-0 right-0 z-50 bg-[#161820]/95 backdrop-blur-xl border-b border-zinc-700/80 shadow-lg">
         {/* Main Top Navigation Bar */}
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-3">
           {/* Left: Brand Identity */}
           <div
             onClick={() => onNavigate('dashboard')}
-            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer group shrink-0"
+            className="flex items-center cursor-pointer group shrink-0 py-1"
           >
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-orange-500 via-red-500 to-amber-500 flex items-center justify-center shadow-md shadow-orange-500/20 group-hover:scale-105 transition shrink-0">
-              <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-white shrink-0" />
-            </div>
-            <div className="leading-tight">
-              <div className="flex items-center gap-1.5 whitespace-nowrap">
-                <span className="font-extrabold text-sm sm:text-lg tracking-tight text-white">
-                  Super<span className="text-orange-500">Locução</span>
-                </span>
-                <span className="text-[9px] sm:text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-orange-500/15 text-orange-400 border border-orange-500/30">
-                  Varejo IA
-                </span>
-              </div>
-              <p className="text-[11px] text-zinc-400 hidden xl:block max-w-[205px] truncate">
-                Locução Comercial & Rádio Web
-              </p>
-            </div>
+            <img
+              src="/logo-principal.png?v=official-transparent"
+              alt="SuperLocução"
+              className="h-11 sm:h-14 w-auto max-w-[200px] sm:max-w-[280px] object-contain hover:scale-105 transition duration-200 drop-shadow-md"
+            />
           </div>
 
           {/* Center: Clean Single-Line Navigation Pills (Desktop Only) */}
@@ -400,8 +389,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div
         className={`${
           isRadioOnAir && activeView !== 'radio' && radioCtx?.config
-            ? 'h-24 sm:h-[108px]'
-            : 'h-14 sm:h-16'
+            ? 'h-26 sm:h-[120px]'
+            : 'h-16 sm:h-20'
         } shrink-0 pointer-events-none transition-all duration-150`}
         aria-hidden="true"
       />

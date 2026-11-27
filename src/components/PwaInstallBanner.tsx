@@ -46,7 +46,7 @@ export const PwaInstallBanner: React.FC = () => {
 
   return (
     <>
-      <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-md z-40 animate-in fade-in slide-in-from-bottom-4 duration-300">
+      <div className="fixed bottom-4 left-3 right-auto max-w-[calc(100vw-24px)] sm:left-6 sm:bottom-6 sm:max-w-md z-40 animate-in fade-in slide-in-from-bottom-4 duration-300">
         <div className="bg-gradient-to-r from-[#181a24] via-[#1c1f2e] to-[#181a24] border border-orange-500/30 rounded-2xl p-4 shadow-2xl shadow-black/60 backdrop-blur-md flex items-center justify-between gap-3 text-white">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center p-0.5 shrink-0 shadow-lg shadow-orange-600/30">
