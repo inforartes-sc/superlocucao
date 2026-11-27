@@ -3,7 +3,7 @@
  * Suporte completo PWA (Progressive Web App) para instalação no celular e desktop.
  */
 
-const CACHE_NAME = 'superlocucao-pwa-v1.0';
+const CACHE_NAME = 'superlocucao-pwa-v1.2';
 
 const PRECACHE_ASSETS = [
   '/',

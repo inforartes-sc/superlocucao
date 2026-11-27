@@ -51,7 +51,7 @@ export const PwaInstallBanner: React.FC = () => {
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center p-0.5 shrink-0 shadow-lg shadow-orange-600/30">
               <img
-                src="/pwa-192x192.png"
+                src="/pwa-192x192.png?v=3"
                 alt="SuperLocução App"
                 className="w-full h-full object-cover rounded-[10px]"
                 onError={(e) => {
