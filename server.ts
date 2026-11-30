@@ -45,6 +45,28 @@ async function startServer() {
     res.sendFile(manifestFile);
   });
 
+  // SEO & AI Crawlers (Googlebot, GPTBot, PerplexityBot, Bingbot)
+  app.get('/robots.txt', (_req, res) => {
+    const file = path.resolve(publicDir, 'robots.txt');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(file);
+  });
+
+  app.get('/sitemap.xml', (_req, res) => {
+    const file = path.resolve(publicDir, 'sitemap.xml');
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(file);
+  });
+
+  app.get('/llms.txt', (_req, res) => {
+    const file = path.resolve(publicDir, 'llms.txt');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(file);
+  });
+
   app.use(express.static(publicDir));
 
   // Direct Social Share Image Endpoints for WhatsApp, Telegram, Facebook & Twitter

@@ -1,0 +1,39 @@
+# Robots.txt para SuperLocução Varejo IA
+# https://superlocucao.inforartes.com.br/
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+
+# Rastreamento aberto para Googlebot e Mecanismos de Busca
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# Rastreamento e Indexação para Motores de Inteligência Artificial (GEO / LLMs)
+User-agent: Google-Extended
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+# Sitemap
+Sitemap: https://superlocucao.inforartes.com.br/sitemap.xml

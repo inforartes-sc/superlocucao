@@ -1,0 +1,19 @@
+# SuperLocução Varejo IA
+
+> SuperLocução Varejo IA é uma plataforma SaaS brasileira de automação de áudio comercial para varejo, especializada em locução comercial com Inteligência Artificial e transmissão contínua de Rádio Web Indoor com tecnologia de Auto-Ducking para supermercados, atacarejos, farmácias, padarias e lojas do comércio em geral.
+
+## Funcionalidades Principais
+- **Geração de Spots Comerciais com IA**: Converte encartes de ofertas, listas de produtos e promoções em roteiros persuasivos e gera locuções hiper-realistas com vozes de locutores profissionais de varejo em segundos.
+- **Rádio Web Indoor ao Vivo**: Transmissão ininterrupta de rádio ambiente para estabelecimentos comerciais com tecnologia de Auto-Ducking (diminui o volume da música suavemente quando entra uma oferta ou comunicado).
+- **Vinhetas Institucionais Personalizadas**: Gerador de vinhetas faladas com o nome do supermercado, ofertas relâmpago, avisos de estacionamento e clube de vantagens.
+- **Campanhas Sazonais Prontas**: Modelos prontos para Sexta da Carne, Terça do Hortifrúti, Queima de Estoque, Black Friday e Fim de Ano.
+- **PWA Multiplataforma**: Acessível via navegador no PC das lojas, celulares Android e iOS, sem necessidade de equipamentos caros de som.
+
+## Planos & Valores
+- **Degustação (Grátis)**: 50 créditos gratuitos para testar na prática com todas as vozes de varejo.
+- **Pro Varejo (R$ 89,90/mês)**: 1.500 créditos mensais renovados, geração em lote, downloads em ZIP, rádio contínua e 15 vinhetas personalizadas.
+- **Redes & Atacarejo (R$ 189,90/mês)**: 5.000 créditos mensais, múltiplas filiais, suporte prioritário e programação contínua.
+
+## Contato e Suporte Oficial
+- Website: https://superlocucao.inforartes.com.br/
+- Suporte & Demonstração: contato@nailashopmix.com.br
