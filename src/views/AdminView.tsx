@@ -1370,62 +1370,74 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
               </div>
 
               <div className="space-y-3">
-                <div>
-                  <div className="flex justify-between text-xs text-zinc-300 mb-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
-                      Pro Varejo (R$ 149/mês)
-                    </span>
-                    <strong>{clients.filter(c => c.plan === 'pro_varejo').length} lojistas</strong>
-                  </div>
-                  <div className="w-full h-2 bg-[#1f2433] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-orange-500 rounded-full"
-                      style={{ width: `${(clients.filter(c => c.plan === 'pro_varejo').length / (clients.length || 1)) * 100}%` }}
-                    />
-                  </div>
-                </div>
+                {(() => {
+                  const proPlan = commercialPlans.find(p => p.id === 'pro_varejo');
+                  const redesPlan = commercialPlans.find(p => p.id === 'redes_atacarejo');
+                  const degustacaoPlan = commercialPlans.find(p => p.id === 'degustacao' || p.id === 'gratuito');
+                  const proPrice = Number(proPlan?.price) || 89.9;
+                  const redesPrice = Number(redesPlan?.price) || 189.9;
 
-                <div>
-                  <div className="flex justify-between text-xs text-zinc-300 mb-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                      Redes Atacarejo (R$ 399/mês)
-                    </span>
-                    <strong>{clients.filter(c => c.plan === 'redes_atacarejo').length} lojistas</strong>
-                  </div>
-                  <div className="w-full h-2 bg-[#1f2433] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-amber-400 rounded-full"
-                      style={{ width: `${(clients.filter(c => c.plan === 'redes_atacarejo').length / (clients.length || 1)) * 100}%` }}
-                    />
-                  </div>
-                </div>
+                  return (
+                    <>
+                      <div>
+                        <div className="flex justify-between text-xs text-zinc-300 mb-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
+                            {proPlan?.name || 'Pro Varejo'} (R$ {proPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{proPlan?.billingPeriod || '/mês'})
+                          </span>
+                          <strong>{clients.filter(c => c.plan === 'pro_varejo').length} lojistas</strong>
+                        </div>
+                        <div className="w-full h-2 bg-[#1f2433] rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-orange-500 rounded-full"
+                            style={{ width: `${(clients.filter(c => c.plan === 'pro_varejo').length / (clients.length || 1)) * 100}%` }}
+                          />
+                        </div>
+                      </div>
 
-                <div>
-                  <div className="flex justify-between text-xs text-zinc-300 mb-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-zinc-500" />
-                      Degustação (50 créditos grátis)
-                    </span>
-                    <strong>{clients.filter(c => c.plan === 'gratuito').length} lojistas</strong>
-                  </div>
-                  <div className="w-full h-2 bg-[#1f2433] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-zinc-500 rounded-full"
-                      style={{ width: `${(clients.filter(c => c.plan === 'gratuito').length / (clients.length || 1)) * 100}%` }}
-                    />
-                  </div>
-                </div>
+                      <div>
+                        <div className="flex justify-between text-xs text-zinc-300 mb-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                            {redesPlan?.name || 'Redes & Atacarejo'} (R$ {redesPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{redesPlan?.billingPeriod || '/mês'})
+                          </span>
+                          <strong>{clients.filter(c => c.plan === 'redes_atacarejo').length} lojistas</strong>
+                        </div>
+                        <div className="w-full h-2 bg-[#1f2433] rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-amber-400 rounded-full"
+                            style={{ width: `${(clients.filter(c => c.plan === 'redes_atacarejo').length / (clients.length || 1)) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex justify-between text-xs text-zinc-300 mb-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-zinc-500" />
+                            {degustacaoPlan?.name || 'Degustação'} ({degustacaoPlan?.creditsAmount || 50} créditos grátis)
+                          </span>
+                          <strong>{clients.filter(c => c.plan === 'gratuito').length} lojistas</strong>
+                        </div>
+                        <div className="w-full h-2 bg-[#1f2433] rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-zinc-500 rounded-full"
+                            style={{ width: `${(clients.filter(c => c.plan === 'gratuito').length / (clients.length || 1)) * 100}%` }}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               <div className="pt-2 border-t border-zinc-800 text-[11px] text-zinc-400 flex items-center justify-between">
                 <span>Receita Recorrente Estimada (MRR):</span>
                 <span className="font-black text-emerald-400 text-sm">
                   R$ {(
-                    clients.filter(c => c.plan === 'pro_varejo').length * 149 +
-                    clients.filter(c => c.plan === 'redes_atacarejo').length * 399
-                  ).toLocaleString('pt-BR')} /mês
+                    clients.filter(c => c.plan === 'pro_varejo').length * (Number(commercialPlans.find(p => p.id === 'pro_varejo')?.price) || 89.9) +
+                    clients.filter(c => c.plan === 'redes_atacarejo').length * (Number(commercialPlans.find(p => p.id === 'redes_atacarejo')?.price) || 189.9)
+                  ).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} /mês
                 </span>
               </div>
             </div>
@@ -3493,9 +3505,28 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
                     onChange={(e: any) => setFormPlan(e.target.value)}
                     className="w-full px-3 py-2.5 bg-[#10121a] border border-zinc-700/80 rounded-xl text-white focus:outline-none focus:border-orange-500"
                   >
-                    <option value="gratuito">Degustação (50 créditos)</option>
-                    <option value="pro_varejo">Pro Varejo (R$ 149/mês)</option>
-                    <option value="redes_atacarejo">Redes Atacarejo (R$ 399/mês)</option>
+                    {commercialPlans && commercialPlans.length > 0 ? (
+                      commercialPlans.map((plan) => {
+                        const planValue = (plan.id === 'degustacao' || plan.id === 'gratuito') ? 'gratuito' : plan.id;
+                        const numPrice = Number(plan.price) || 0;
+                        const formattedPrice = numPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                        const label = numPrice === 0
+                          ? `${plan.name} (${plan.creditsAmount || 50} créditos)`
+                          : `${plan.name} (R$ ${formattedPrice}${plan.billingPeriod || '/mês'})`;
+
+                        return (
+                          <option key={plan.id} value={planValue} className="bg-[#10121a] text-white">
+                            {label}
+                          </option>
+                        );
+                      })
+                    ) : (
+                      <>
+                        <option value="gratuito" className="bg-[#10121a] text-white">Degustação (50 créditos)</option>
+                        <option value="pro_varejo" className="bg-[#10121a] text-white">Pro Varejo (R$ 89,90/mês)</option>
+                        <option value="redes_atacarejo" className="bg-[#10121a] text-white">Redes & Atacarejo (R$ 189,90/mês)</option>
+                      </>
+                    )}
                   </select>
                 </div>
               </div>
