@@ -51,19 +51,19 @@ async function startServer() {
   app.get(['/logo-share.jpg', '/logo-share.jpeg'], (_req, res) => {
     const file = path.resolve(publicDir, 'logo-share.jpg');
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
     res.sendFile(file);
   });
   app.get('/logo-share-square.jpg', (_req, res) => {
     const file = path.resolve(publicDir, 'logo-share-square.jpg');
     res.setHeader('Content-Type', 'image/jpeg');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
     res.sendFile(file);
   });
   app.get('/logo-share.png', (_req, res) => {
     const file = path.resolve(publicDir, 'logo-share.png');
     res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
     res.sendFile(file);
   });
 
