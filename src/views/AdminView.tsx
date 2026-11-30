@@ -226,7 +226,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
     asaasApiKey: '',
     stripePublicKey: '',
     stripeSecretKey: '',
-    pixKey: 'contato@superlocucao.inforartes.com.br',
+    pixKey: 'contato@nailashopmix.com.br',
     pixKeyType: 'email',
     webhookSecret: 'whsec_superlocucao_prod_2026',
   });

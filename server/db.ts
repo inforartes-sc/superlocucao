@@ -561,7 +561,7 @@ export const DEFAULT_PAYMENT_GATEWAY: PaymentGatewayConfig = {
   asaasApiKey: process.env.ASAAS_API_KEY || '',
   stripePublicKey: process.env.STRIPE_PUBLIC_KEY || '',
   stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
-  pixKey: process.env.PIX_KEY || 'contato@superlocucao.inforartes.com.br',
+  pixKey: process.env.PIX_KEY || 'contato@nailashopmix.com.br',
   pixKeyType: 'email',
   webhookSecret: process.env.MERCADOPAGO_WEBHOOK_SECRET || '',
 };

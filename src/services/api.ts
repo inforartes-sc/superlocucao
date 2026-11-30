@@ -410,6 +410,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ transactionId }),
     }),
+  getPaymentStatus: (transactionId: string) =>
+    request<{
+      success: boolean;
+      approved: boolean;
+      status: string;
+      user?: User;
+      plan?: string;
+      creditsAdded?: number;
+      message?: string;
+    }>(`/credits/payment-status/${transactionId}`),
   getPublicSettings: () =>
     request<{
       systemAnnouncement: string;

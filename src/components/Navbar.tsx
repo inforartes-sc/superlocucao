@@ -76,11 +76,11 @@ export const Navbar: React.FC<NavbarProps> = ({
     icon: React.ComponentType<{ className?: string }>;
     isRadio?: boolean;
   }[] = [
-    { id: 'dashboard', label: 'Painel', icon: LayoutDashboard },
-    { id: 'studio', label: 'Estúdio', icon: Mic2 },
-    { id: 'radio', label: 'Rádio Web', icon: Radio, isRadio: true },
-    { id: 'library', label: 'Meus Áudios', icon: FolderKanban },
-  ];
+      { id: 'dashboard', label: 'Painel', icon: LayoutDashboard },
+      { id: 'studio', label: 'Estúdio', icon: Mic2 },
+      { id: 'radio', label: 'Rádio Web', icon: Radio, isRadio: true },
+      { id: 'library', label: 'Meus Áudios', icon: FolderKanban },
+    ];
 
   return (
     <>
@@ -110,25 +110,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     key={item.id}
                     onClick={() => onNavigate(item.id)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white shadow-md shadow-red-600/25'
-                        : isRadioOnAir
+                    className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${isActive
+                      ? 'bg-gradient-to-r from-red-600 to-orange-500 text-white shadow-md shadow-red-600/25'
+                      : isRadioOnAir
                         ? 'bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25'
                         : 'text-zinc-300 hover:text-white hover:bg-zinc-800/70'
-                    }`}
+                      }`}
                   >
                     <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        isRadioOnAir && !isActive ? 'text-red-400 animate-pulse' : ''
-                      }`}
+                      className={`w-4 h-4 shrink-0 ${isRadioOnAir && !isActive ? 'text-red-400 animate-pulse' : ''
+                        }`}
                     />
                     <span>{item.label}</span>
                     {isRadioOnAir && (
                       <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                          isActive ? 'bg-white/20 text-white' : 'bg-red-500 text-white'
-                        }`}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${isActive ? 'bg-white/20 text-white' : 'bg-red-500 text-white'
+                          }`}
                       >
                         <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
                         NO AR
@@ -142,11 +139,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   key={item.id}
                   onClick={() => onNavigate(item.id)}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
-                      : 'text-zinc-300 hover:text-white hover:bg-zinc-800/70'
-                  }`}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${isActive
+                    ? 'bg-orange-500 text-white shadow-md shadow-orange-500/25'
+                    : 'text-zinc-300 hover:text-white hover:bg-zinc-800/70'
+                    }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
@@ -170,11 +166,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             {user && (
               <button
                 onClick={() => onNavigate('credits')}
-                className={`inline-flex items-center gap-1.5 px-3 h-8 sm:h-10 rounded-xl border whitespace-nowrap transition cursor-pointer ${
-                  activeView === 'credits'
-                    ? 'bg-amber-500/20 border-amber-500/60 text-amber-300 shadow-md shadow-amber-500/20'
-                    : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800 hover:border-amber-500/40 text-white'
-                }`}
+                className={`inline-flex items-center gap-1.5 px-3 h-8 sm:h-10 rounded-xl border whitespace-nowrap transition cursor-pointer ${activeView === 'credits'
+                  ? 'bg-amber-500/20 border-amber-500/60 text-amber-300 shadow-md shadow-amber-500/20'
+                  : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800 hover:border-amber-500/40 text-white'
+                  }`}
                 title="Saldo de créditos disponível — clique para recarregar ou ver planos"
               >
                 <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
@@ -232,7 +227,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       onClick={() => {
                         try {
                           window.sessionStorage.setItem('credits_initial_tab', 'invoices');
-                        } catch {}
+                        } catch { }
                         onNavigate('credits');
                         setMenuOpen(false);
                       }}
@@ -401,9 +396,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       <nav aria-label="Navegação Mobile" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#161820]/95 backdrop-blur-xl border-t border-zinc-700/80 shadow-[0_-8px_30px_rgba(0,0,0,0.6)] px-2 py-1.5 flex items-center justify-around">
         <button
           onClick={() => onNavigate('dashboard')}
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
-            activeView === 'dashboard' ? 'text-orange-400 font-bold' : 'text-zinc-400 hover:text-zinc-200'
-          }`}
+          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${activeView === 'dashboard' ? 'text-orange-400 font-bold' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
         >
           <LayoutDashboard className="w-5 h-5 mb-0.5" />
           <span className="text-[10px]">Painel</span>
@@ -411,9 +405,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <button
           onClick={() => onNavigate('studio')}
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
-            activeView === 'studio' ? 'text-orange-400 font-bold' : 'text-zinc-400 hover:text-zinc-200'
-          }`}
+          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${activeView === 'studio' ? 'text-orange-400 font-bold' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
         >
           <Mic2 className="w-5 h-5 mb-0.5" />
           <span className="text-[10px]">Estúdio</span>
@@ -430,13 +423,12 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <button
           onClick={() => onNavigate('radio')}
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition relative ${
-            activeView === 'radio'
-              ? 'text-orange-400 font-bold'
-              : isRadioOnAir
+          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition relative ${activeView === 'radio'
+            ? 'text-orange-400 font-bold'
+            : isRadioOnAir
               ? 'text-red-400 font-bold'
               : 'text-zinc-400 hover:text-zinc-200'
-          }`}
+            }`}
         >
           <Radio className={`w-5 h-5 mb-0.5 ${isRadioOnAir ? 'animate-pulse text-red-400' : ''}`} />
           <span className="text-[10px]">
@@ -449,9 +441,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         <button
           onClick={() => onNavigate('library')}
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
-            activeView === 'library' ? 'text-orange-400 font-bold' : 'text-zinc-400 hover:text-zinc-200'
-          }`}
+          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${activeView === 'library' ? 'text-orange-400 font-bold' : 'text-zinc-400 hover:text-zinc-200'
+            }`}
         >
           <FolderKanban className="w-5 h-5 mb-0.5" />
           <span className="text-[10px]">Áudios</span>

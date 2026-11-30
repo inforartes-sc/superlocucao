@@ -497,7 +497,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
   const handleDownloadDemo = async (url: string, id: string, name: string) => {
     setDownloadingAudioId(id);
-    await downloadAudioMp3(url, `${name}.mp3`, () => {});
+    await downloadAudioMp3(url, `${name}.mp3`, () => { });
     setTimeout(() => setDownloadingAudioId(null), 1200);
   };
 
@@ -605,11 +605,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <button
               type="button"
               onClick={() => scrollToSection('radioweb')}
-              className={`transition cursor-pointer flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-bold ${
-                activeSection === 'radioweb'
-                  ? 'text-orange-400 bg-orange-500/15 border border-orange-500/40 shadow-sm shadow-orange-500/20'
-                  : 'text-zinc-300 hover:text-orange-400'
-              }`}
+              className={`transition cursor-pointer flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-bold ${activeSection === 'radioweb'
+                ? 'text-orange-400 bg-orange-500/15 border border-orange-500/40 shadow-sm shadow-orange-500/20'
+                : 'text-zinc-300 hover:text-orange-400'
+                }`}
             >
               <Radio className={`w-4 h-4 ${activeSection === 'radioweb' ? 'animate-pulse text-orange-400' : ''}`} />
               <span>Ouvir a Rádio</span>
@@ -617,11 +616,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <button
               type="button"
               onClick={() => scrollToSection('recursos')}
-              className={`transition cursor-pointer relative py-1 ${
-                activeSection === 'recursos'
-                  ? 'text-orange-400 font-bold drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]'
-                  : 'text-zinc-300 hover:text-orange-400'
-              }`}
+              className={`transition cursor-pointer relative py-1 ${activeSection === 'recursos'
+                ? 'text-orange-400 font-bold drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]'
+                : 'text-zinc-300 hover:text-orange-400'
+                }`}
             >
               Recursos
               {activeSection === 'recursos' && (
@@ -631,11 +629,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <button
               type="button"
               onClick={() => scrollToSection('amostras')}
-              className={`transition cursor-pointer relative py-1 ${
-                activeSection === 'amostras'
-                  ? 'text-orange-400 font-bold drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]'
-                  : 'text-zinc-300 hover:text-orange-400'
-              }`}
+              className={`transition cursor-pointer relative py-1 ${activeSection === 'amostras'
+                ? 'text-orange-400 font-bold drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]'
+                : 'text-zinc-300 hover:text-orange-400'
+                }`}
             >
               Amostras de Voz
               {activeSection === 'amostras' && (
@@ -645,11 +642,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <button
               type="button"
               onClick={() => scrollToSection('comparativo')}
-              className={`transition cursor-pointer relative py-1 ${
-                activeSection === 'comparativo'
-                  ? 'text-orange-400 font-bold drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]'
-                  : 'text-zinc-300 hover:text-orange-400'
-              }`}
+              className={`transition cursor-pointer relative py-1 ${activeSection === 'comparativo'
+                ? 'text-orange-400 font-bold drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]'
+                : 'text-zinc-300 hover:text-orange-400'
+                }`}
             >
               Comparativo
               {activeSection === 'comparativo' && (
@@ -659,11 +655,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <button
               type="button"
               onClick={() => scrollToSection('planos')}
-              className={`transition cursor-pointer relative py-1 ${
-                activeSection === 'planos'
-                  ? 'text-orange-400 font-bold drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]'
-                  : 'text-zinc-300 hover:text-orange-400'
-              }`}
+              className={`transition cursor-pointer relative py-1 ${activeSection === 'planos'
+                ? 'text-orange-400 font-bold drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]'
+                : 'text-zinc-300 hover:text-orange-400'
+                }`}
             >
               Planos & Preços
               {activeSection === 'planos' && (
@@ -722,11 +717,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   setMobileMenuOpen(false);
                   scrollToSection('radioweb');
                 }}
-                className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl text-base font-bold transition cursor-pointer text-left ${
-                  activeSection === 'radioweb'
-                    ? 'text-orange-400 bg-orange-500/15 border border-orange-500/35'
-                    : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
-                }`}
+                className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl text-base font-bold transition cursor-pointer text-left ${activeSection === 'radioweb'
+                  ? 'text-orange-400 bg-orange-500/15 border border-orange-500/35'
+                  : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
+                  }`}
               >
                 <div className="flex items-center gap-3">
                   <Radio className="w-5 h-5 text-orange-400 animate-pulse shrink-0" />
@@ -743,11 +737,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   setMobileMenuOpen(false);
                   scrollToSection('recursos');
                 }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${
-                  activeSection === 'recursos'
-                    ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
-                    : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
-                }`}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${activeSection === 'recursos'
+                  ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
+                  : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
+                  }`}
               >
                 <Sparkles className="w-5 h-5 text-orange-400 shrink-0" />
                 <span>Recursos & IA</span>
@@ -759,11 +752,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   setMobileMenuOpen(false);
                   scrollToSection('amostras');
                 }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${
-                  activeSection === 'amostras'
-                    ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
-                    : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
-                }`}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${activeSection === 'amostras'
+                  ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
+                  : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
+                  }`}
               >
                 <Volume2 className="w-5 h-5 text-orange-400 shrink-0" />
                 <span>Amostras de Voz dos Locutores</span>
@@ -775,11 +767,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   setMobileMenuOpen(false);
                   scrollToSection('comparativo');
                 }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${
-                  activeSection === 'comparativo'
-                    ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
-                    : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
-                }`}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${activeSection === 'comparativo'
+                  ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
+                  : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
+                  }`}
               >
                 <TrendingUp className="w-5 h-5 text-orange-400 shrink-0" />
                 <span>Comparativo de Custos</span>
@@ -791,11 +782,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   setMobileMenuOpen(false);
                   scrollToSection('planos');
                 }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${
-                  activeSection === 'planos'
-                    ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
-                    : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
-                }`}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${activeSection === 'planos'
+                  ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
+                  : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
+                  }`}
               >
                 <DollarSign className="w-5 h-5 text-orange-400 shrink-0" />
                 <span>Planos & Preços</span>
@@ -807,11 +797,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                   setMobileMenuOpen(false);
                   scrollToSection('duvidas');
                 }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${
-                  activeSection === 'duvidas'
-                    ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
-                    : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
-                }`}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-base font-semibold transition cursor-pointer text-left ${activeSection === 'duvidas'
+                  ? 'text-orange-400 bg-orange-500/10 border border-orange-500/30 font-bold'
+                  : 'text-zinc-200 hover:text-white hover:bg-zinc-800/60'
+                  }`}
               >
                 <HelpCircle className="w-5 h-5 text-orange-400 shrink-0" />
                 <span>Perguntas Frequentes (FAQ)</span>
@@ -952,11 +941,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
             <div className="p-4 sm:p-7 border-b border-zinc-700/70 bg-[#161822] flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
               <div className="flex items-center gap-3 sm:gap-4">
                 <div
-                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center transition-all shrink-0 ${
-                    isRadioOnAir
-                      ? 'bg-gradient-to-br from-red-600 via-orange-500 to-amber-500 text-white shadow-xl shadow-red-600/30'
-                      : 'bg-[#1f2330] border border-zinc-700 text-zinc-400'
-                  }`}
+                  className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center transition-all shrink-0 ${isRadioOnAir
+                    ? 'bg-gradient-to-br from-red-600 via-orange-500 to-amber-500 text-white shadow-xl shadow-red-600/30'
+                    : 'bg-[#1f2330] border border-zinc-700 text-zinc-400'
+                    }`}
                 >
                   <Radio className={`w-6 h-6 sm:w-7 sm:h-7 ${isRadioOnAir ? 'animate-pulse' : ''}`} />
                 </div>
@@ -964,16 +952,14 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap mb-1">
                     <span
-                      className={`px-2.5 sm:px-3 py-1 rounded-full text-xs sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 border ${
-                        isRadioOnAir
-                          ? 'bg-red-500/20 text-red-400 border-red-500/40 shadow-xs'
-                          : 'bg-[#1f2330] text-zinc-300 border border-zinc-700'
-                      }`}
+                      className={`px-2.5 sm:px-3 py-1 rounded-full text-xs sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 border ${isRadioOnAir
+                        ? 'bg-red-500/20 text-red-400 border-red-500/40 shadow-xs'
+                        : 'bg-[#1f2330] text-zinc-300 border border-zinc-700'
+                        }`}
                     >
                       <span
-                        className={`w-2 h-2 rounded-full ${
-                          isRadioOnAir ? 'bg-red-500 animate-ping' : 'bg-zinc-500'
-                        }`}
+                        className={`w-2 h-2 rounded-full ${isRadioOnAir ? 'bg-red-500 animate-ping' : 'bg-zinc-500'
+                          }`}
                       />
                       {isRadioOnAir ? 'NO AR • AO VIVO NA LOJA' : 'RÁDIO DESLIGADA'}
                     </span>
@@ -1057,8 +1043,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
                         {isDucking
                           ? '🔉 Auto-Ducking Ativo (Volume: 12%)'
                           : isRadioOnAir
-                          ? '🎵 Tocando Som Ambiente (Volume: 70%)'
-                          : 'Pronto para tocar'}
+                            ? '🎵 Tocando Som Ambiente (Volume: 70%)'
+                            : 'Pronto para tocar'}
                       </span>
                     </div>
                   </div>
@@ -1104,11 +1090,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        isSpotSpeaking
-                          ? 'bg-orange-500 text-zinc-950 shadow-lg shadow-orange-500/30 animate-pulse'
-                          : 'bg-orange-500/15 border border-orange-500/30 text-orange-400'
-                      }`}
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isSpotSpeaking
+                        ? 'bg-orange-500 text-zinc-950 shadow-lg shadow-orange-500/30 animate-pulse'
+                        : 'bg-orange-500/15 border border-orange-500/30 text-orange-400'
+                        }`}
                     >
                       <Volume2 className="w-5 h-5" />
                     </span>
@@ -1120,8 +1105,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
                         {isSpotSpeaking
                           ? '📢 LOCUÇÃO NO AR AGORA (MÚSICA REDUZIDA)!'
                           : isRadioOnAir
-                          ? `⏱️ Próxima oferta entra em ${countdown} segundos`
-                          : 'Aguardando início da rádio'}
+                            ? `⏱️ Próxima oferta entra em ${countdown} segundos`
+                            : 'Aguardando início da rádio'}
                       </span>
                     </div>
                   </div>
@@ -1139,11 +1124,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
                 {/* Offer Monitor Box */}
                 <div
-                  className={`p-4 rounded-xl border transition-all shadow-sm ${
-                    isSpotSpeaking
-                      ? 'bg-orange-500/15 border-orange-500/50 shadow-inner'
-                      : 'bg-[#141620] border border-zinc-700/70'
-                  }`}
+                  className={`p-4 rounded-xl border transition-all shadow-sm ${isSpotSpeaking
+                    ? 'bg-orange-500/15 border-orange-500/50 shadow-inner'
+                    : 'bg-[#141620] border border-zinc-700/70'
+                    }`}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
@@ -1188,9 +1172,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
                         <div
                           className="h-full bg-gradient-to-r from-orange-500 to-amber-400 transition-all duration-200"
                           style={{
-                            width: `${
-                              spotDuration > 0 ? Math.min(100, (spotCurrentTime / spotDuration) * 100) : 50
-                            }%`,
+                            width: `${spotDuration > 0 ? Math.min(100, (spotCurrentTime / spotDuration) * 100) : 50
+                              }%`,
                           }}
                         />
                       </div>
@@ -1216,11 +1199,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                           setActiveSpotIndex(idx);
                           triggerRadioSpot(idx);
                         }}
-                        className={`p-2.5 rounded-xl text-left border text-xs sm:text-sm font-semibold transition cursor-pointer flex flex-col justify-between min-h-[4.75rem] ${
-                          activeSpotIndex === idx
-                            ? 'bg-orange-500/20 text-orange-300 border-orange-500/50'
-                            : 'bg-[#141620] hover:bg-zinc-800 text-zinc-300 border-zinc-700/80'
-                        }`}
+                        className={`p-2.5 rounded-xl text-left border text-xs sm:text-sm font-semibold transition cursor-pointer flex flex-col justify-between min-h-[4.75rem] ${activeSpotIndex === idx
+                          ? 'bg-orange-500/20 text-orange-300 border-orange-500/50'
+                          : 'bg-[#141620] hover:bg-zinc-800 text-zinc-300 border-zinc-700/80'
+                          }`}
                       >
                         <span className="font-bold text-xs leading-snug line-clamp-2">{offer.badge}</span>
                         <span className="text-[11px] text-zinc-400 mt-1">{offer.durationSeconds}s</span>
@@ -1524,11 +1506,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
               return (
                 <div
                   key={plan.id}
-                  className={`rounded-3xl p-6 sm:p-8 flex flex-col justify-between space-y-6 relative transition-all duration-300 ${
-                    isHigh
-                      ? 'bg-gradient-to-b from-[#1e222e] to-[#181b24] border-2 border-orange-500 shadow-2xl md:scale-[1.02]'
-                      : 'bg-[#181b24] border border-zinc-700/80 hover:border-zinc-600'
-                  }`}
+                  className={`rounded-3xl p-6 sm:p-8 flex flex-col justify-between space-y-6 relative transition-all duration-300 ${isHigh
+                    ? 'bg-gradient-to-b from-[#1e222e] to-[#181b24] border-2 border-orange-500 shadow-2xl md:scale-[1.02]'
+                    : 'bg-[#181b24] border border-zinc-700/80 hover:border-zinc-600'
+                    }`}
                 >
                   {plan.badge && (
                     <div className="absolute -top-3.5 right-6 px-3 py-1 bg-gradient-to-r from-orange-500 to-amber-500 text-zinc-950 text-xs font-black rounded-full uppercase tracking-wider shadow">
@@ -1574,11 +1555,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
 
                   <button
                     onClick={onOpenRegister}
-                    className={`w-full py-4 font-black rounded-xl text-sm sm:text-base transition cursor-pointer shadow-lg ${
-                      isHigh
-                        ? 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-zinc-950 shadow-orange-500/25'
-                        : 'bg-[#242938] hover:bg-[#2d3447] text-white border border-zinc-700/80'
-                    }`}
+                    className={`w-full py-4 font-black rounded-xl text-sm sm:text-base transition cursor-pointer shadow-lg ${isHigh
+                      ? 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-zinc-950 shadow-orange-500/25'
+                      : 'bg-[#242938] hover:bg-[#2d3447] text-white border border-zinc-700/80'
+                      }`}
                   >
                     {plan.ctaText || 'Começar Grátis'}
                   </button>

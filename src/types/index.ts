@@ -329,6 +329,7 @@ export interface PaymentTransaction {
   pixCopiaECola?: string;
   pixQrCodeUrl?: string;
   checkoutUrl?: string;
+  mpPaymentId?: string;
   createdAt: string;
 }
 

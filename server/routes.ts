@@ -1452,6 +1452,126 @@ apiRouter.post('/credits/recharge', (req: Request, res: Response) => {
   });
 });
 
+// =========================================================================
+// HELPER PIX BACEN BR CODE (EMVCo STANDARD) COM CRC16 CCITT (0xFFFF)
+// =========================================================================
+function computePixCRC16(payload: string): string {
+  let crc = 0xFFFF;
+  for (let i = 0; i < payload.length; i++) {
+    crc ^= payload.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) {
+      if ((crc & 0x8000) !== 0) {
+        crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+      } else {
+        crc = (crc << 1) & 0xFFFF;
+      }
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+function formatPixTLV(id: string, value: string): string {
+  const len = String(value.length).padStart(2, '0');
+  return id + len + value;
+}
+
+export function generatePixCopiaECola(params: {
+  pixKey: string;
+  amount: number;
+  txId?: string;
+  merchantName?: string;
+  merchantCity?: string;
+}): string {
+  const cleanKey = (params.pixKey || 'contato@nailashopmix.com.br').trim();
+  const subfield00 = formatPixTLV('00', 'BR.GOV.BCB.PIX');
+  const subfield01 = formatPixTLV('01', cleanKey);
+  const field26 = formatPixTLV('26', subfield00 + subfield01);
+  const field52 = formatPixTLV('52', '0000');
+  const field53 = formatPixTLV('53', '986');
+  const formattedAmount = Number(params.amount || 0).toFixed(2);
+  const field54 = formatPixTLV('54', formattedAmount);
+  const field58 = formatPixTLV('58', 'BR');
+
+  const rawName = (params.merchantName || 'SUPERLOCUCAO')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9 ]/g, '')
+    .substring(0, 25)
+    .trim() || 'SUPERLOCUCAO';
+  const field59 = formatPixTLV('59', rawName);
+
+  const rawCity = (params.merchantCity || 'SAO PAULO')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9 ]/g, '')
+    .substring(0, 15)
+    .trim() || 'SAO PAULO';
+  const field60 = formatPixTLV('60', rawCity);
+
+  const cleanTxId = (params.txId || '***')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .substring(0, 25) || '***';
+  const subfield05 = formatPixTLV('05', cleanTxId);
+  const field62 = formatPixTLV('62', subfield05);
+
+  const raw = '000201' + field26 + field52 + field53 + field54 + field58 + field59 + field60 + field62 + '6304';
+  const crc = computePixCRC16(raw);
+  return raw + crc;
+}
+
+// Helper: Consulta de status de pagamento diretamente na API do Mercado Pago
+async function checkMercadoPagoStatus(
+  tx: PaymentTransaction,
+  gatewayConfig: any
+): Promise<{ approved: boolean; mpStatus: string; detail?: string }> {
+  if (tx.status === 'approved') {
+    return { approved: true, mpStatus: 'approved' };
+  }
+
+  const token = (gatewayConfig?.mercadoPagoAccessToken || process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
+  if (!token || token.length < 15 || token.includes('TEST-8291048291029384')) {
+    return { approved: false, mpStatus: 'pending', detail: 'Credenciais do Mercado Pago não configuradas.' };
+  }
+
+  try {
+    // 1. Busca transação pelo external_reference (ID da transação no sistema)
+    const searchUrl = `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(tx.id)}&sort=date_created&criteria=desc`;
+    const searchRes = await fetch(searchUrl, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+
+    if (searchRes.ok) {
+      const searchData = await searchRes.json();
+      const results = searchData.results || [];
+      const approvedPayment = results.find((p: any) => p.status === 'approved');
+      if (approvedPayment) {
+        return { approved: true, mpStatus: 'approved', detail: `Pagamento #${approvedPayment.id} aprovado` };
+      }
+      if (results.length > 0) {
+        return { approved: false, mpStatus: results[0].status, detail: results[0].status_detail };
+      }
+    }
+
+    // 2. Se houver mpPaymentId vinculado diretamente
+    if (tx.mpPaymentId) {
+      const directRes = await fetch(`https://api.mercadopago.com/v1/payments/${tx.mpPaymentId}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (directRes.ok) {
+        const directData = await directRes.json();
+        if (directData.status === 'approved') {
+          return { approved: true, mpStatus: 'approved' };
+        }
+        return { approved: false, mpStatus: directData.status, detail: directData.status_detail };
+      }
+    }
+  } catch (err: any) {
+    console.warn('[Mercado Pago Check] Erro ao consultar status:', err?.message || err);
+  }
+
+  return { approved: false, mpStatus: 'pending' };
+}
+
 // Helper: Criação de Preferência de Pagamento no Mercado Pago (Checkout Pro)
 async function createMercadoPagoPreference(params: {
   transactionId: string;
@@ -1564,6 +1684,12 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
 
   const gatewayConfig = db.getGatewayConfig();
   const activeGateway = gatewayConfig?.provider || 'mercadopago';
+  const effectivePixKey = (gatewayConfig?.pixKey || process.env.PIX_KEY || 'contato@nailashopmix.com.br').trim();
+  const token = (gatewayConfig?.mercadoPagoAccessToken || process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
+
+  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
+  const appUrl = (process.env.APP_URL || `${protocol}://${host}`).replace(/\/$/, '');
 
   if (planId) {
     const commercialPlans: CommercialPlan[] = (settings?.commercialPlans && settings.commercialPlans.length > 0)
@@ -1576,9 +1702,58 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
     const amount = Number(matchedPlan.price) || 0;
     const credits = matchedPlan.creditsAmount || (cleanPlanId === 'redes_atacarejo' ? 5000 : 1500);
 
-    const pixCopiaECola = `00020126580014BR.GOV.BCB.PIX0136superlocucao@inforartes.com.br5204000053039865405${amount.toFixed(2)}5802BR5916SUPER LOCUCAO IA6009SAO PAULO62140510${txId}6304`;
-    const pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
+    let pixCopiaECola = generatePixCopiaECola({
+      pixKey: effectivePixKey,
+      amount,
+      txId,
+      merchantName: 'SUPERLOCUCAO',
+      merchantCity: 'SAO PAULO',
+    });
+    let pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
     const boletoCode = `34191.79001 01043.510047 91020.150008 4 ${Math.floor(Date.now() / 100000)}0000${Math.round(amount * 100)}`;
+    let mpPaymentId: string | undefined;
+
+    // Se as credenciais oficiais do Mercado Pago estiverem ativas, gera o Pix Dinâmico no gateway
+    if (token && token.length > 15 && !token.includes('TEST-8291048291029384')) {
+      try {
+        const mpPixRes = await fetch('https://api.mercadopago.com/v1/payments', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': txId,
+          },
+          body: JSON.stringify({
+            transaction_amount: Number(amount),
+            description: `Assinatura ${matchedPlan.name} - SuperLocução IA`,
+            payment_method_id: 'pix',
+            payer: {
+              email: user?.email || 'contato@supermercado.com.br',
+              first_name: (user?.name || user?.companyName || 'Lojista').substring(0, 30),
+            },
+            external_reference: txId,
+            notification_url: `${appUrl}/api/webhooks/mercadopago`,
+          }),
+        });
+
+        if (mpPixRes.ok) {
+          const mpPixData = await mpPixRes.json();
+          if (mpPixData.point_of_interaction?.transaction_data?.qr_code) {
+            pixCopiaECola = mpPixData.point_of_interaction.transaction_data.qr_code;
+            if (mpPixData.point_of_interaction.transaction_data.qr_code_base64) {
+              pixQrCodeUrl = `data:image/png;base64,${mpPixData.point_of_interaction.transaction_data.qr_code_base64}`;
+            } else {
+              pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
+            }
+            mpPaymentId = String(mpPixData.id);
+          }
+        } else {
+          console.warn('[Mercado Pago Pix] Aviso ao gerar Pix dinâmico, usando chave cadastrada:', await mpPixRes.text());
+        }
+      } catch (err: any) {
+        console.warn('[Mercado Pago Pix] Erro ao conectar na API do MP, usando chave cadastrada:', err?.message || err);
+      }
+    }
 
     const tx: PaymentTransaction = {
       id: txId,
@@ -1598,6 +1773,9 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
       paymentMethod: paymentMethod as any,
       method: paymentMethod,
       gateway: activeGateway === 'mercadopago' ? 'Mercado Pago' : activeGateway === 'asaas' ? 'Asaas' : 'Stripe',
+      pixCopiaECola,
+      pixQrCodeUrl,
+      mpPaymentId,
       createdAt: new Date().toISOString(),
     };
 
@@ -1638,10 +1816,55 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
   const amount = Number(matchedPkg.price) || 0;
   const credits = matchedPkg.credits || 300;
 
-  // Pix Copia e Cola formatado BR Code
-  const pixCopiaECola = `00020126580014BR.GOV.BCB.PIX0136superlocucao@inforartes.com.br5204000053039865405${amount.toFixed(2)}5802BR5916SUPER LOCUCAO IA6009SAO PAULO62140510${txId}6304`;
-  const pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
+  let pixCopiaECola = generatePixCopiaECola({
+    pixKey: effectivePixKey,
+    amount,
+    txId,
+    merchantName: 'SUPERLOCUCAO',
+    merchantCity: 'SAO PAULO',
+  });
+  let pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
   const boletoCode = `34191.79001 01043.510047 91020.150008 4 ${Math.floor(Date.now() / 100000)}0000${Math.round(amount * 100)}`;
+  let mpPaymentId: string | undefined;
+
+  if (token && token.length > 15 && !token.includes('TEST-8291048291029384')) {
+    try {
+      const mpPixRes = await fetch('https://api.mercadopago.com/v1/payments', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': txId,
+        },
+        body: JSON.stringify({
+          transaction_amount: Number(amount),
+          description: `Recarga de Créditos (${matchedPkg.name}) - SuperLocução IA`,
+          payment_method_id: 'pix',
+          payer: {
+            email: user?.email || 'contato@supermercado.com.br',
+            first_name: (user?.name || user?.companyName || 'Lojista').substring(0, 30),
+          },
+          external_reference: txId,
+          notification_url: `${appUrl}/api/webhooks/mercadopago`,
+        }),
+      });
+
+      if (mpPixRes.ok) {
+        const mpPixData = await mpPixRes.json();
+        if (mpPixData.point_of_interaction?.transaction_data?.qr_code) {
+          pixCopiaECola = mpPixData.point_of_interaction.transaction_data.qr_code;
+          if (mpPixData.point_of_interaction.transaction_data.qr_code_base64) {
+            pixQrCodeUrl = `data:image/png;base64,${mpPixData.point_of_interaction.transaction_data.qr_code_base64}`;
+          } else {
+            pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
+          }
+          mpPaymentId = String(mpPixData.id);
+        }
+      }
+    } catch (err: any) {
+      console.warn('[Mercado Pago Pix] Erro ao conectar na API do MP, usando chave cadastrada:', err?.message || err);
+    }
+  }
 
   const tx: PaymentTransaction = {
     id: txId,
@@ -1660,6 +1883,9 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
     paymentMethod: paymentMethod as any,
     method: paymentMethod,
     gateway: activeGateway === 'mercadopago' ? 'Mercado Pago' : activeGateway === 'asaas' ? 'Asaas' : 'Stripe',
+    pixCopiaECola,
+    pixQrCodeUrl,
+    mpPaymentId,
     createdAt: new Date().toISOString(),
   };
 
@@ -1691,27 +1917,113 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
   });
 });
 
+// Endpoint de Consulta em Tempo Real de Status (Polling pelo frontend)
+apiRouter.get('/credits/payment-status/:transactionId', async (req: Request, res: Response) => {
+  const { transactionId } = req.params;
+  const payments = db.getPaymentTransactions();
+  const tx = payments.find(p => p.id === transactionId);
+  if (!tx) {
+    return res.status(404).json({ error: 'Transação não encontrada' });
+  }
+
+  if (tx.status === 'approved') {
+    const user = db.getUser(tx.userId);
+    return res.json({
+      success: true,
+      approved: true,
+      status: 'approved',
+      user,
+      plan: tx.planId || user?.plan,
+      creditsAdded: tx.creditsAdded || 0,
+      creditsBalance: user?.creditsBalance ?? 0,
+    });
+  }
+
+  const gatewayConfig = db.getGatewayConfig();
+  const mpCheck = await checkMercadoPagoStatus(tx, gatewayConfig);
+
+  if (mpCheck.approved) {
+    const updatedTx = db.confirmPaymentTransaction(transactionId);
+    await db.pgSaveAdminSettings(db.getAdminSettings()).catch(console.warn);
+    const user = db.getUser(tx.userId);
+    return res.json({
+      success: true,
+      approved: true,
+      status: 'approved',
+      user,
+      plan: updatedTx?.planId || user?.plan,
+      creditsAdded: updatedTx?.creditsAdded || 0,
+      creditsBalance: user?.creditsBalance ?? 0,
+      message: 'Pagamento confirmado com sucesso pelo Mercado Pago!',
+    });
+  }
+
+  return res.json({
+    success: true,
+    approved: false,
+    status: mpCheck.mpStatus || 'pending',
+    message: 'Aguardando confirmação do Mercado Pago.',
+  });
+});
+
 apiRouter.post('/credits/confirm-checkout', async (req: Request, res: Response) => {
   const { transactionId } = req.body;
   if (!transactionId) {
     return res.status(400).json({ error: 'transactionId é obrigatório' });
   }
 
-  const updatedTx = db.confirmPaymentTransaction(transactionId);
-  if (!updatedTx) {
+  const payments = db.getPaymentTransactions();
+  const tx = payments.find(p => p.id === transactionId);
+  if (!tx) {
     return res.status(404).json({ error: 'Transação não encontrada ou já expirada.' });
   }
 
-  await db.pgSaveAdminSettings(db.getAdminSettings());
+  const gatewayConfig = db.getGatewayConfig();
+
+  // Se já tiver sido aprovada previamente (ex: pelo webhook em segundo plano)
+  if (tx.status === 'approved') {
+    const user = db.getUser(tx.userId);
+    return res.json({
+      success: true,
+      approved: true,
+      user,
+      plan: tx.planId || user?.plan,
+      creditsBalance: user?.creditsBalance ?? 0,
+      creditsAdded: tx.creditsAdded || 0,
+      message: 'Pagamento já confirmado pelo Mercado Pago!',
+      transaction: tx,
+    });
+  }
+
+  // Consulta status real na API do Mercado Pago
+  const mpCheck = await checkMercadoPagoStatus(tx, gatewayConfig);
+
+  if (!mpCheck.approved) {
+    return res.status(400).json({
+      success: false,
+      approved: false,
+      status: mpCheck.mpStatus,
+      message: 'Pagamento ainda não foi confirmado pelo Mercado Pago. Se você já realizou o Pix ou pagamento no aplicativo do seu banco, aguarde alguns instantes para a compensação e clique em verificar novamente.',
+    });
+  }
+
+  // Pagamento REALMENTE aprovado pelo Mercado Pago!
+  const updatedTx = db.confirmPaymentTransaction(transactionId);
+  if (!updatedTx) {
+    return res.status(500).json({ error: 'Falha ao processar confirmação do plano.' });
+  }
+
+  await db.pgSaveAdminSettings(db.getAdminSettings()).catch(console.warn);
 
   const user = db.getUser(updatedTx.userId);
 
   const message = updatedTx.planId
-    ? `Parabéns! Seu plano foi atualizado com sucesso para ${updatedTx.itemName}! ${updatedTx.creditsAdded?.toLocaleString('pt-BR')} créditos foram liberados em sua conta.`
-    : `Pagamento de R$ ${Number(updatedTx.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} aprovado com sucesso! ${updatedTx.creditsAdded?.toLocaleString('pt-BR')} créditos foram adicionados à sua conta.`;
+    ? `Parabéns! Pagamento confirmado pelo Mercado Pago! Seu plano foi atualizado com sucesso para ${updatedTx.itemName}! ${updatedTx.creditsAdded?.toLocaleString('pt-BR')} créditos foram liberados em sua conta.`
+    : `Pagamento de R$ ${Number(updatedTx.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} aprovado com sucesso pelo Mercado Pago! ${updatedTx.creditsAdded?.toLocaleString('pt-BR')} créditos foram adicionados à sua conta.`;
 
   res.json({
     success: true,
+    approved: true,
     user,
     plan: user?.plan,
     creditsBalance: user?.creditsBalance ?? 0,
@@ -1982,7 +2294,9 @@ apiRouter.get('/user/invoices', (req: Request, res: Response) => {
     .map(p => {
       const amount = Number(p.amount) || 0;
       const txId = p.id;
-      const pixCopiaECola = p.pixCopiaECola || `00020126580014BR.GOV.BCB.PIX0136superlocucao@inforartes.com.br5204000053039865405${amount.toFixed(2)}5802BR5916SUPER LOCUCAO IA6009SAO PAULO62140510${txId}6304`;
+      const gatewayConfig = db.getGatewayConfig();
+      const effectivePixKey = (gatewayConfig?.pixKey || process.env.PIX_KEY || 'contato@nailashopmix.com.br').trim();
+      const pixCopiaECola = p.pixCopiaECola || generatePixCopiaECola({ pixKey: effectivePixKey, amount, txId });
       const pixQrCodeUrl = p.pixQrCodeUrl || `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
 
       return {
@@ -2083,7 +2397,9 @@ apiRouter.get('/admin/payments', (_req: Request, res: Response) => {
     const u = p.userId ? db.getUser(p.userId) : null;
     const amount = Number(p.amount) || 0;
     const txId = p.id;
-    const pixCopiaECola = p.pixCopiaECola || `00020126580014BR.GOV.BCB.PIX0136superlocucao@inforartes.com.br5204000053039865405${amount.toFixed(2)}5802BR5916SUPER LOCUCAO IA6009SAO PAULO62140510${txId}6304`;
+    const gatewayConfig = db.getGatewayConfig();
+    const effectivePixKey = (gatewayConfig?.pixKey || process.env.PIX_KEY || 'contato@nailashopmix.com.br').trim();
+    const pixCopiaECola = p.pixCopiaECola || generatePixCopiaECola({ pixKey: effectivePixKey, amount, txId });
     const pixQrCodeUrl = p.pixQrCodeUrl || `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
 
     return {
@@ -2206,9 +2522,14 @@ apiRouter.all(['/webhooks/mercadopago', '/webhooks/payment'], async (req: Reques
   }
 
   try {
-    const topic = (req.query.topic || req.query.type || req.body?.type || req.body?.topic || '') as string;
-    const paymentId = (req.query.id || req.query['data.id'] || req.body?.data?.id || req.body?.id || '') as string;
-    console.log(`[Mercado Pago Webhook] Notificação recebida - Topic: ${topic}, ID: ${paymentId}`);
+    const topic = (req.query.topic || req.query.type || req.body?.type || req.body?.topic || req.body?.action || '') as string;
+    let paymentId = (req.query.id || req.query['data.id'] || req.body?.data?.id || req.body?.id || '') as string;
+
+    if (!paymentId && typeof req.body?.resource === 'string') {
+      const match = req.body.resource.match(/\/payments\/(\d+)/);
+      if (match) paymentId = match[1];
+    }
+    console.log(`[Mercado Pago Webhook] Notificação recebida - Topic/Action: ${topic}, ID: ${paymentId}`);
 
     if (paymentId) {
       const gatewayConfig = db.getGatewayConfig();
