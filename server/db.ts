@@ -808,6 +808,7 @@ interface DbData {
     subscriptions?: SubscriptionItem[];
     payments?: PaymentTransaction[];
     clientLogos?: ClientLogo[];
+    superAdminPassword?: string;
   };
 }
 
@@ -1511,6 +1512,7 @@ class Database {
           paymentGateway,
           subscriptions,
           payments,
+          superAdminPassword: a.super_admin_password || this.data.adminSettings?.superAdminPassword || undefined,
         };
 
         if (!a.recharge_packages || !a.commercial_plans || !a.payment_gateway || !a.subscriptions || !a.payments) {
@@ -1706,15 +1708,16 @@ class Database {
         ALTER TABLE admin_settings ADD COLUMN IF NOT EXISTS payments JSONB;
         ALTER TABLE admin_settings ADD COLUMN IF NOT EXISTS contact_whatsapp TEXT DEFAULT '5596981248000';
         ALTER TABLE admin_settings ADD COLUMN IF NOT EXISTS contact_email TEXT DEFAULT 'contato@superlocucao.inforartes.com.br';
+        ALTER TABLE admin_settings ADD COLUMN IF NOT EXISTS super_admin_password TEXT;
       `).catch(() => {});
 
       await this.pool.query(`
         INSERT INTO admin_settings (
           id, default_voice_id, credits_per_generation, initial_credits,
           eleven_labs_model, system_announcement, contact_whatsapp, contact_email,
-          recharge_packages, commercial_plans, payment_gateway, subscriptions, payments, updated_at
+          recharge_packages, commercial_plans, payment_gateway, subscriptions, payments, super_admin_password, updated_at
         ) VALUES (
-          1, $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12::jsonb, NOW()
+          1, $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11::jsonb, $12::jsonb, $13, NOW()
         )
         ON CONFLICT (id) DO UPDATE SET
           default_voice_id = EXCLUDED.default_voice_id,
@@ -1729,6 +1732,7 @@ class Database {
           payment_gateway = EXCLUDED.payment_gateway,
           subscriptions = EXCLUDED.subscriptions,
           payments = EXCLUDED.payments,
+          super_admin_password = COALESCE(EXCLUDED.super_admin_password, admin_settings.super_admin_password),
           updated_at = NOW()
       `, [
         s.defaultVoiceId,
@@ -1742,7 +1746,8 @@ class Database {
         JSON.stringify(s.commercialPlans || DEFAULT_COMMERCIAL_PLANS),
         JSON.stringify(s.paymentGateway || DEFAULT_PAYMENT_GATEWAY),
         JSON.stringify(s.subscriptions || DEFAULT_SUBSCRIPTIONS),
-        JSON.stringify(s.payments || DEFAULT_PAYMENT_TRANSACTIONS)
+        JSON.stringify(s.payments || DEFAULT_PAYMENT_TRANSACTIONS),
+        s.superAdminPassword || null
       ]);
       console.log('[PostgreSQL] Configurações de admin, planos e recargas salvas no banco com sucesso!');
     } catch (err) {
@@ -2574,7 +2579,13 @@ class Database {
       recentAudios: allAudios.slice(0, 25),
       recentTransactions: this.data.creditTransactions.slice(0, 25),
       users: this.data.users,
-      settings: this.data.adminSettings
+      settings: (() => {
+        const { superAdminPassword, ...safeSettings } = this.data.adminSettings || ({} as any);
+        return {
+          ...safeSettings,
+          hasCustomAdminPassword: Boolean(superAdminPassword && superAdminPassword.trim()),
+        };
+      })()
     };
   }
 

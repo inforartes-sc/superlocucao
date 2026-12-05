@@ -467,6 +467,18 @@ export const api = {
       body: JSON.stringify(settings),
     }),
 
+  // Admin - Auth (Super Admin Password)
+  verifySuperAdminPassword: (password: string) =>
+    request<{ success: boolean; hasCustomAdminPassword: boolean }>('/admin/auth/verify', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+  changeSuperAdminPassword: (currentPassword: string, newPassword: string) =>
+    request<{ success: boolean; hasCustomAdminPassword: boolean; message: string }>('/admin/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
   // Admin - Users / Clients
   getAdminUsers: () => request<{ users: any[] }>('/admin/users'),
   createAdminUser: (data: Partial<User>) =>

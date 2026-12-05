@@ -50,6 +50,18 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
   const [adminPinInput, setAdminPinInput] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [pinError, setPinError] = useState(false);
+  const [verifyingPin, setVerifyingPin] = useState(false);
+  const [hasCustomAdminPassword, setHasCustomAdminPassword] = useState(false);
+
+  // Modal & Form states - Change Super Admin Password
+  const [isSuperAdminPwdModalOpen, setIsSuperAdminPwdModalOpen] = useState(false);
+  const [superAdminCurrentPwd, setSuperAdminCurrentPwd] = useState('');
+  const [superAdminNewPwd, setSuperAdminNewPwd] = useState('');
+  const [superAdminConfirmPwd, setSuperAdminConfirmPwd] = useState('');
+  const [showSuperAdminPwds, setShowSuperAdminPwds] = useState(false);
+  const [savingSuperAdminPwd, setSavingSuperAdminPwd] = useState(false);
+  const [superAdminPwdError, setSuperAdminPwdError] = useState('');
+  const [superAdminPwdSuccess, setSuperAdminPwdSuccess] = useState(false);
 
   // Tab State
   const [activeTab, setActiveTab] = useState<'overview' | 'clients' | 'plans' | 'logos' | 'audios' | 'subscriptions' | 'gateway' | 'integrations' | 'settings'>('overview');
@@ -305,6 +317,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
         setNewClientBonus(metricsRes.settings?.initialCredits ?? 50);
         setContactWhatsapp(metricsRes.settings?.contactWhatsapp || '5596981248000');
         setContactEmail(metricsRes.settings?.contactEmail || 'contato@superlocucao.inforartes.com.br');
+        setHasCustomAdminPassword(Boolean((metricsRes.settings as any)?.hasCustomAdminPassword));
         setInputKey(metricsRes.elevenLabsApiKey || '');
         setInputGeminiKey(metricsRes.geminiApiKey || '');
 
@@ -363,21 +376,77 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
     }
   }, [isAuthenticated]);
 
-  const handleUnlockAdmin = (e?: React.FormEvent) => {
+  const handleUnlockAdmin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const cleanPin = adminPinInput.trim();
     if (!cleanPin) {
       setPinError(true);
       return;
     }
-    // Senhas válidas para Super Admin: admin123, admin2026, 123456, superadmin
-    const validPins = ['admin123', 'admin2026', '123456', 'superadmin', 'admin'];
-    if (validPins.includes(cleanPin) || validPins.includes(cleanPin.toLowerCase())) {
-      sessionStorage.setItem('superlocucao_admin_auth', 'true');
-      setIsAuthenticated(true);
-      setPinError(false);
-    } else {
+
+    setVerifyingPin(true);
+    setPinError(false);
+    try {
+      const res = await api.verifySuperAdminPassword(cleanPin);
+      if (res && res.success) {
+        sessionStorage.setItem('superlocucao_admin_auth', 'true');
+        setHasCustomAdminPassword(Boolean(res.hasCustomAdminPassword));
+        setIsAuthenticated(true);
+        setPinError(false);
+      } else {
+        setPinError(true);
+      }
+    } catch {
       setPinError(true);
+    } finally {
+      setVerifyingPin(false);
+    }
+  };
+
+  const openSuperAdminPwdModal = () => {
+    setSuperAdminCurrentPwd('');
+    setSuperAdminNewPwd('');
+    setSuperAdminConfirmPwd('');
+    setShowSuperAdminPwds(false);
+    setSuperAdminPwdError('');
+    setSuperAdminPwdSuccess(false);
+    setIsSuperAdminPwdModalOpen(true);
+  };
+
+  const handleChangeSuperAdminPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCurrent = superAdminCurrentPwd.trim();
+    const cleanNew = superAdminNewPwd.trim();
+    const cleanConfirm = superAdminConfirmPwd.trim();
+
+    if (!cleanCurrent) {
+      setSuperAdminPwdError('Informe a senha atual do Super Admin.');
+      return;
+    }
+    if (cleanNew.length < 4) {
+      setSuperAdminPwdError('A nova senha deve ter pelo menos 4 caracteres.');
+      return;
+    }
+    if (cleanNew !== cleanConfirm) {
+      setSuperAdminPwdError('A confirmação da nova senha não confere.');
+      return;
+    }
+
+    setSavingSuperAdminPwd(true);
+    setSuperAdminPwdError('');
+    try {
+      const res = await api.changeSuperAdminPassword(cleanCurrent, cleanNew);
+      if (res && res.success) {
+        setHasCustomAdminPassword(true);
+        setSuperAdminPwdSuccess(true);
+        setSuperAdminCurrentPwd('');
+        setSuperAdminNewPwd('');
+        setSuperAdminConfirmPwd('');
+      }
+    } catch (err: any) {
+      setSuperAdminPwdError(err.message || 'Não foi possível alterar a senha do Super Admin.');
+    } finally {
+      setSavingSuperAdminPwd(false);
     }
   };
 
@@ -1057,10 +1126,11 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
 
             <button
               type="submit"
-              className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-zinc-950 font-black rounded-2xl text-sm shadow-xl shadow-orange-500/25 transition cursor-pointer active:scale-98 flex items-center justify-center gap-2"
+              disabled={verifyingPin}
+              className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 disabled:opacity-60 text-zinc-950 font-black rounded-2xl text-sm shadow-xl shadow-orange-500/25 transition cursor-pointer active:scale-98 flex items-center justify-center gap-2"
             >
               <Unlock className="w-4 h-4 stroke-[2.5]" />
-              <span>Entrar no Console Super Admin</span>
+              <span>{verifyingPin ? 'Verificando Senha...' : 'Entrar no Console Super Admin'}</span>
             </button>
 
             <button
@@ -1134,6 +1204,15 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
           >
             <Plus className="w-4 h-4 stroke-[3]" />
             <span>Novo Supermercado</span>
+          </button>
+
+          <button
+            onClick={openSuperAdminPwdModal}
+            title="Alterar Senha de Acesso do Super Admin"
+            className="flex items-center gap-1.5 px-3.5 py-2.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 hover:text-white border border-amber-500/30 hover:border-amber-500/60 rounded-2xl text-xs font-bold transition cursor-pointer"
+          >
+            <Key className="w-3.5 h-3.5 text-amber-400" />
+            <span>Senha Admin</span>
           </button>
 
           <button
@@ -3487,6 +3566,37 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
               {savingSettings ? 'Salvando...' : 'Salvar Alterações'}
             </button>
           </div>
+
+          {/* Segurança & Alteração de Senha do Super Admin */}
+          <div className="pt-6 border-t border-zinc-800/80">
+            <div className="p-5 rounded-2xl bg-[#10121a] border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h4 className="text-sm font-black text-white flex items-center gap-2 flex-wrap">
+                  <ShieldCheck className="w-4 h-4 text-amber-400" />
+                  <span>Segurança & Senha do Super Admin</span>
+                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
+                    hasCustomAdminPassword
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}>
+                    {hasCustomAdminPassword ? 'Senha Personalizada Ativa' : 'Usando Senha Padrão'}
+                  </span>
+                </h4>
+                <p className="text-xs text-zinc-400 leading-relaxed max-w-xl">
+                  Altere a senha mestre de entrada do Console Super Admin. Ao definir sua senha pessoal, todas as senhas padrão iniciais são desativadas automaticamente e a nova senha fica salva com segurança no banco de dados.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={openSuperAdminPwdModal}
+                className="shrink-0 px-5 py-3 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-white border border-amber-500/40 rounded-2xl text-xs font-black transition cursor-pointer flex items-center justify-center gap-2"
+              >
+                <Key className="w-4 h-4" />
+                <span>Alterar Senha do Super Admin</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -3790,6 +3900,149 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL: ALTERAR SENHA DO SUPER ADMIN */}
+      {/* ===================================================================== */}
+      {isSuperAdminPwdModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#161924] border border-zinc-700/80 rounded-3xl w-full max-w-md p-6 shadow-2xl relative space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-amber-400" />
+                <span>Alterar Senha do Super Admin</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsSuperAdminPwdModalOpen(false)}
+                className="p-1 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {superAdminPwdSuccess ? (
+              <div className="space-y-4 text-xs">
+                <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 space-y-2 text-center">
+                  <CheckCircle2 className="w-9 h-9 text-emerald-400 mx-auto" />
+                  <div className="text-sm font-black text-emerald-300">
+                    Senha do Super Admin atualizada!
+                  </div>
+                  <p className="text-zinc-300 leading-relaxed">
+                    Sua nova senha foi salva com segurança no banco de dados. A partir do próximo acesso ao Console Super Admin, utilize a nova senha definida.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsSuperAdminPwdModalOpen(false)}
+                  className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-zinc-950 font-black rounded-xl text-xs transition cursor-pointer"
+                >
+                  Concluir
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleChangeSuperAdminPassword} className="space-y-4 text-xs">
+                <div className="p-3 rounded-2xl bg-[#10121a] border border-zinc-700/70 text-[11px] text-zinc-400 leading-relaxed">
+                  {hasCustomAdminPassword
+                    ? 'Você já utiliza uma senha personalizada. Informe sua senha atual e defina uma nova senha de acesso ao Console Super Admin.'
+                    : 'Você ainda está usando a senha padrão inicial. Ao salvar sua nova senha, todas as senhas padrão antigas serão desativadas automaticamente.'}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-zinc-300 font-bold">Senha Atual do Super Admin *</label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showSuperAdminPwds ? 'text' : 'password'}
+                      required
+                      value={superAdminCurrentPwd}
+                      onChange={(e) => {
+                        setSuperAdminCurrentPwd(e.target.value);
+                        setSuperAdminPwdError('');
+                      }}
+                      placeholder="Digite a senha atual"
+                      className="w-full pl-9 pr-10 py-2.5 bg-[#10121a] border border-zinc-700/80 rounded-xl text-white font-mono focus:outline-none focus:border-orange-500"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSuperAdminPwds(!showSuperAdminPwds)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition cursor-pointer"
+                      title={showSuperAdminPwds ? 'Ocultar senhas' : 'Mostrar senhas'}
+                    >
+                      {showSuperAdminPwds ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-zinc-300 font-bold">Nova Senha do Super Admin *</label>
+                  <div className="relative">
+                    <Key className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showSuperAdminPwds ? 'text' : 'password'}
+                      required
+                      minLength={4}
+                      value={superAdminNewPwd}
+                      onChange={(e) => {
+                        setSuperAdminNewPwd(e.target.value);
+                        setSuperAdminPwdError('');
+                      }}
+                      placeholder="Digite a nova senha (mín. 4 caracteres)"
+                      className="w-full pl-9 pr-3 py-2.5 bg-[#10121a] border border-zinc-700/80 rounded-xl text-white font-mono focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-zinc-300 font-bold">Confirmar Nova Senha *</label>
+                  <div className="relative">
+                    <Key className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showSuperAdminPwds ? 'text' : 'password'}
+                      required
+                      minLength={4}
+                      value={superAdminConfirmPwd}
+                      onChange={(e) => {
+                        setSuperAdminConfirmPwd(e.target.value);
+                        setSuperAdminPwdError('');
+                      }}
+                      placeholder="Repita a nova senha"
+                      className="w-full pl-9 pr-3 py-2.5 bg-[#10121a] border border-zinc-700/80 rounded-xl text-white font-mono focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+                </div>
+
+                {superAdminPwdError && (
+                  <div className="p-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 font-semibold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{superAdminPwdError}</span>
+                  </div>
+                )}
+
+                <div className="pt-2 flex justify-end gap-2 border-t border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setIsSuperAdminPwdModalOpen(false)}
+                    className="px-4 py-2.5 bg-[#10121a] hover:bg-zinc-800 text-zinc-300 rounded-xl font-bold transition cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingSuperAdminPwd || !superAdminCurrentPwd.trim() || !superAdminNewPwd.trim() || !superAdminConfirmPwd.trim()}
+                    className="px-5 py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 disabled:opacity-50 text-zinc-950 font-black rounded-xl transition cursor-pointer shadow-md flex items-center gap-1.5"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>{savingSuperAdminPwd ? 'Salvando...' : 'Salvar Nova Senha'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

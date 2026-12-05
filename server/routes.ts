@@ -2120,10 +2120,75 @@ apiRouter.post('/admin/elevenlabs/sync', async (_req: Request, res: Response) =>
   }
 });
 
-apiRouter.post('/admin/settings', async (req: Request, res: Response) => {
-  const updated = db.updateAdminSettings(req.body);
+// Helper: Verifica senha do Super Admin (usa senha personalizada salva no banco se existir; senão, fallback inicial)
+function isValidSuperAdminPassword(inputPassword: string): boolean {
+  const clean = String(inputPassword || '').trim();
+  if (!clean) return false;
+
+  const settings = db.getAdminSettings();
+  const customPassword = (settings?.superAdminPassword || '').trim();
+
+  if (customPassword) {
+    return clean === customPassword;
+  }
+
+  const envPassword = (process.env.SUPER_ADMIN_PASSWORD || '').trim();
+  if (envPassword) {
+    return clean === envPassword;
+  }
+
+  // Senhas padrão iniciais (desativadas automaticamente assim que o Super Admin define uma nova senha)
+  const defaultPins = ['admin123', 'admin2026', '123456', 'superadmin', 'admin'];
+  return defaultPins.includes(clean) || defaultPins.includes(clean.toLowerCase());
+}
+
+apiRouter.post('/admin/auth/verify', (req: Request, res: Response) => {
+  const { password } = req.body || {};
+  if (!isValidSuperAdminPassword(password)) {
+    return res.status(401).json({ error: 'Senha incorreta. Digite a senha do Super Admin.' });
+  }
+  const settings = db.getAdminSettings();
+  res.json({
+    success: true,
+    hasCustomAdminPassword: Boolean(settings?.superAdminPassword && settings.superAdminPassword.trim()),
+  });
+});
+
+apiRouter.post('/admin/auth/change-password', async (req: Request, res: Response) => {
+  const { currentPassword, newPassword } = req.body || {};
+  const cleanCurrent = typeof currentPassword === 'string' ? currentPassword.trim() : '';
+  const cleanNew = typeof newPassword === 'string' ? newPassword.trim() : '';
+
+  if (!cleanCurrent || !isValidSuperAdminPassword(cleanCurrent)) {
+    return res.status(400).json({ error: 'A senha atual do Super Admin está incorreta.' });
+  }
+
+  if (!cleanNew || cleanNew.length < 4) {
+    return res.status(400).json({ error: 'A nova senha do Super Admin deve ter pelo menos 4 caracteres.' });
+  }
+
+  db.updateAdminSettings({ superAdminPassword: cleanNew });
   await db.pgSaveAdminSettings(db.getAdminSettings());
-  res.json({ settings: updated });
+
+  res.json({
+    success: true,
+    hasCustomAdminPassword: true,
+    message: 'Senha do Super Admin alterada com sucesso! As senhas padrão antigas foram desativadas.',
+  });
+});
+
+apiRouter.post('/admin/settings', async (req: Request, res: Response) => {
+  const safeBody = { ...req.body };
+  delete safeBody.superAdminPassword;
+  const updated = db.updateAdminSettings(safeBody);
+  await db.pgSaveAdminSettings(db.getAdminSettings());
+  const { superAdminPassword: _hidden, ...safeSettings } = updated || ({} as any);
+  res.json({
+    settings: {
+      ...safeSettings,
+      hasCustomAdminPassword: Boolean(_hidden && String(_hidden).trim()),
+    },
+  });
 });
 
 // -------------------------------------------------------------
