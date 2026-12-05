@@ -1519,13 +1519,30 @@ export function generatePixCopiaECola(params: {
   return raw + crc;
 }
 
+// Helper: Mapeia payment_type_id / payment_method_id do Mercado Pago para o formato do sistema
+function mapMercadoPagoMethod(paymentTypeId?: string, paymentMethodId?: string): string {
+  const method = (paymentMethodId || '').toLowerCase();
+  const type = (paymentTypeId || '').toLowerCase();
+  if (method === 'pix' || type === 'bank_transfer') return 'pix';
+  if (type === 'credit_card' || type === 'debit_card') return 'credit_card';
+  if (type === 'ticket' || method.includes('bolbradesco') || method.includes('pec')) return 'boleto';
+  return 'mercadopago';
+}
+
 // Helper: Consulta de status de pagamento diretamente na API do Mercado Pago
 async function checkMercadoPagoStatus(
   tx: PaymentTransaction,
-  gatewayConfig: any
-): Promise<{ approved: boolean; mpStatus: string; detail?: string }> {
+  gatewayConfig: any,
+  explicitPaymentId?: string
+): Promise<{
+  approved: boolean;
+  mpStatus: string;
+  detail?: string;
+  mpPaymentId?: string;
+  mappedMethod?: string;
+}> {
   if (tx.status === 'approved') {
-    return { approved: true, mpStatus: 'approved' };
+    return { approved: true, mpStatus: 'approved', mpPaymentId: tx.mpPaymentId };
   }
 
   const token = (gatewayConfig?.mercadoPagoAccessToken || process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
@@ -1534,7 +1551,36 @@ async function checkMercadoPagoStatus(
   }
 
   try {
-    // 1. Busca transação pelo external_reference (ID da transação no sistema)
+    // 1. Se houver um paymentId explícito (vindo do retorno do Mercado Pago ou salvo na transação)
+    const candidatePaymentId = explicitPaymentId || tx.mpPaymentId;
+    if (candidatePaymentId) {
+      const directRes = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(candidatePaymentId)}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (directRes.ok) {
+        const directData = await directRes.json();
+        const matchesRef = !directData.external_reference || directData.external_reference === tx.id;
+        if (matchesRef && directData.status === 'approved') {
+          return {
+            approved: true,
+            mpStatus: 'approved',
+            mpPaymentId: String(directData.id),
+            mappedMethod: mapMercadoPagoMethod(directData.payment_type_id, directData.payment_method_id),
+            detail: `Pagamento #${directData.id} aprovado`,
+          };
+        }
+        if (matchesRef && directData.status) {
+          return {
+            approved: false,
+            mpStatus: directData.status,
+            mpPaymentId: String(directData.id),
+            detail: directData.status_detail,
+          };
+        }
+      }
+    }
+
+    // 2. Busca transação pelo external_reference (ID da transação no sistema)
     const searchUrl = `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(tx.id)}&sort=date_created&criteria=desc`;
     const searchRes = await fetch(searchUrl, {
       headers: { 'Authorization': `Bearer ${token}` }
@@ -1545,24 +1591,21 @@ async function checkMercadoPagoStatus(
       const results = searchData.results || [];
       const approvedPayment = results.find((p: any) => p.status === 'approved');
       if (approvedPayment) {
-        return { approved: true, mpStatus: 'approved', detail: `Pagamento #${approvedPayment.id} aprovado` };
+        return {
+          approved: true,
+          mpStatus: 'approved',
+          mpPaymentId: String(approvedPayment.id),
+          mappedMethod: mapMercadoPagoMethod(approvedPayment.payment_type_id, approvedPayment.payment_method_id),
+          detail: `Pagamento #${approvedPayment.id} aprovado`,
+        };
       }
       if (results.length > 0) {
-        return { approved: false, mpStatus: results[0].status, detail: results[0].status_detail };
-      }
-    }
-
-    // 2. Se houver mpPaymentId vinculado diretamente
-    if (tx.mpPaymentId) {
-      const directRes = await fetch(`https://api.mercadopago.com/v1/payments/${tx.mpPaymentId}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (directRes.ok) {
-        const directData = await directRes.json();
-        if (directData.status === 'approved') {
-          return { approved: true, mpStatus: 'approved' };
-        }
-        return { approved: false, mpStatus: directData.status, detail: directData.status_detail };
+        return {
+          approved: false,
+          mpStatus: results[0].status,
+          mpPaymentId: String(results[0].id),
+          detail: results[0].status_detail,
+        };
       }
     }
   } catch (err: any) {
@@ -1572,7 +1615,7 @@ async function checkMercadoPagoStatus(
   return { approved: false, mpStatus: 'pending' };
 }
 
-// Helper: Criação de Preferência de Pagamento no Mercado Pago (Checkout Pro)
+// Helper: Criação de Preferência de Pagamento no Mercado Pago (Checkout Pro - PIX, Cartão e Boleto)
 async function createMercadoPagoPreference(params: {
   transactionId: string;
   title: string;
@@ -1581,71 +1624,87 @@ async function createMercadoPagoPreference(params: {
   clientEmail?: string;
   clientName?: string;
   req: Request;
-}): Promise<string> {
+}): Promise<{ checkoutUrl?: string; preferenceId?: string; error?: string }> {
   const gatewayConfig = db.getGatewayConfig();
   const token = (gatewayConfig?.mercadoPagoAccessToken || process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
   const isProduction = gatewayConfig?.mode === 'production';
+
+  if (!token || token.length < 15 || token.includes('TEST-8291048291029384')) {
+    return {
+      error: 'Credenciais oficiais do Mercado Pago (Access Token) não estão configuradas no Painel Super Admin.',
+    };
+  }
 
   // Descobre URL base da aplicação
   const protocol = params.req.headers['x-forwarded-proto'] || params.req.protocol || 'http';
   const host = params.req.headers['x-forwarded-host'] || params.req.get('host') || 'localhost:3000';
   const appUrl = (process.env.APP_URL || `${protocol}://${host}`).replace(/\/$/, '');
+  const isLocalhost = appUrl.includes('localhost') || appUrl.includes('127.0.0.1');
 
-  if (token && token.length > 10) {
-    try {
-      const payload = {
-        items: [
-          {
-            id: params.transactionId,
-            title: params.title.substring(0, 250),
-            description: (params.description || params.title).substring(0, 250),
-            quantity: 1,
-            currency_id: 'BRL',
-            unit_price: Number(params.amount),
-          }
-        ],
-        payer: {
-          name: (params.clientName || 'Lojista').substring(0, 50),
-          email: params.clientEmail || 'contato@supermercado.com.br',
-        },
-        external_reference: params.transactionId,
-        back_urls: {
-          success: `${appUrl}/?view=credits&payment_status=success&tx=${params.transactionId}`,
-          failure: `${appUrl}/?view=credits&payment_status=failure&tx=${params.transactionId}`,
-          pending: `${appUrl}/?view=credits&payment_status=pending&tx=${params.transactionId}`,
-        },
-        auto_return: 'approved',
-        notification_url: `${appUrl}/api/webhooks/mercadopago`,
-        statement_descriptor: 'SUPERLOCUCAO',
-      };
-
-      const res = await fetch('https://api.mercadopago.com/checkout/preferences', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const url = isProduction ? data.init_point : (data.sandbox_init_point || data.init_point);
-        if (url) {
-          console.log(`[Mercado Pago] Preferência gerada com sucesso: ${data.id} -> ${url}`);
-          return url;
+  try {
+    const payload: any = {
+      items: [
+        {
+          id: params.transactionId,
+          title: params.title.substring(0, 250),
+          description: (params.description || params.title).substring(0, 250),
+          quantity: 1,
+          currency_id: 'BRL',
+          unit_price: Number(Number(params.amount).toFixed(2)),
         }
-      } else {
-        const errText = await res.text();
-        console.warn(`[Mercado Pago] Aviso da API ao gerar preferência (${res.status}):`, errText);
-      }
-    } catch (e: any) {
-      console.warn('[Mercado Pago] Falha na requisição:', e?.message || e);
+      ],
+      payer: {
+        name: (params.clientName || 'Lojista').substring(0, 50),
+        email: params.clientEmail || 'contato@supermercado.com.br',
+      },
+      external_reference: params.transactionId,
+      back_urls: {
+        success: `${appUrl}/?view=credits&payment_status=success&tx=${params.transactionId}`,
+        failure: `${appUrl}/?view=credits&payment_status=failure&tx=${params.transactionId}`,
+        pending: `${appUrl}/?view=credits&payment_status=pending&tx=${params.transactionId}`,
+      },
+      statement_descriptor: 'SUPERLOCUCAO',
+    };
+
+    // Mercado Pago exige URL pública (não localhost) para auto_return e notification_url
+    if (!isLocalhost) {
+      payload.auto_return = 'approved';
+      payload.notification_url = `${appUrl}/api/webhooks/mercadopago`;
     }
+
+    const res = await fetch('https://api.mercadopago.com/checkout/preferences', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const url = isProduction ? data.init_point : (data.sandbox_init_point || data.init_point);
+      if (url) {
+        console.log(`[Mercado Pago] Preferência Checkout Pro gerada com sucesso: ${data.id} -> ${url}`);
+        return { checkoutUrl: url, preferenceId: data.id };
+      }
+    } else {
+      const errText = await res.text();
+      console.warn(`[Mercado Pago] Erro da API ao gerar preferência (${res.status}):`, errText);
+      return {
+        error: `O Mercado Pago retornou erro ao gerar o link de pagamento (HTTP ${res.status}). Verifique o Access Token no Painel Super Admin.`,
+      };
+    }
+  } catch (e: any) {
+    console.warn('[Mercado Pago] Falha na requisição:', e?.message || e);
+    return {
+      error: `Falha de comunicação com o Mercado Pago: ${e?.message || 'Erro de rede'}`,
+    };
   }
 
-  // Link de redirecionamento interno/sandbox simulando Mercado Pago caso as credenciais oficiais não estejam ativas
-  return `${appUrl}/?view=credits&action=mp_checkout&tx=${params.transactionId}&amount=${params.amount}`;
+  return {
+    error: 'Não foi possível gerar o link de pagamento no Mercado Pago. Tente novamente em instantes.',
+  };
 }
 
 apiRouter.post('/invoices/:id/checkout-url', async (req: Request, res: Response) => {
@@ -1656,7 +1715,7 @@ apiRouter.post('/invoices/:id/checkout-url', async (req: Request, res: Response)
     return res.status(404).json({ error: 'Fatura não encontrada.' });
   }
 
-  const checkoutUrl = await createMercadoPagoPreference({
+  const pref = await createMercadoPagoPreference({
     transactionId: tx.id,
     title: tx.itemName || tx.description || 'Fatura de Renovação',
     description: tx.description,
@@ -1666,12 +1725,19 @@ apiRouter.post('/invoices/:id/checkout-url', async (req: Request, res: Response)
     req,
   });
 
-  tx.checkoutUrl = checkoutUrl;
+  if (!pref.checkoutUrl) {
+    return res.status(400).json({
+      error: pref.error || 'Não foi possível gerar o link de pagamento no Mercado Pago.',
+    });
+  }
+
+  tx.checkoutUrl = pref.checkoutUrl;
+  tx.gateway = 'Mercado Pago';
   db.createPaymentTransaction(tx);
 
   res.json({
     success: true,
-    checkoutUrl,
+    checkoutUrl: pref.checkoutUrl,
     transactionId: tx.id,
   });
 });
@@ -1679,17 +1745,8 @@ apiRouter.post('/invoices/:id/checkout-url', async (req: Request, res: Response)
 apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
   const userId = getUserId(req);
   const user = db.getUser(userId);
-  const { packageId, planId, paymentMethod = 'pix' } = req.body;
+  const { packageId, planId } = req.body;
   const settings = db.getAdminSettings();
-
-  const gatewayConfig = db.getGatewayConfig();
-  const activeGateway = gatewayConfig?.provider || 'mercadopago';
-  const effectivePixKey = (gatewayConfig?.pixKey || process.env.PIX_KEY || 'contato@nailashopmix.com.br').trim();
-  const token = (gatewayConfig?.mercadoPagoAccessToken || process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
-
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-  const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
-  const appUrl = (process.env.APP_URL || `${protocol}://${host}`).replace(/\/$/, '');
 
   if (planId) {
     const commercialPlans: CommercialPlan[] = (settings?.commercialPlans && settings.commercialPlans.length > 0)
@@ -1702,57 +1759,20 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
     const amount = Number(matchedPlan.price) || 0;
     const credits = matchedPlan.creditsAmount || (cleanPlanId === 'redes_atacarejo' ? 5000 : 1500);
 
-    let pixCopiaECola = generatePixCopiaECola({
-      pixKey: effectivePixKey,
+    const pref = await createMercadoPagoPreference({
+      transactionId: txId,
+      title: `Assinatura ${matchedPlan.name} - SuperLocução IA`,
+      description: `Upgrade de Assinatura (${matchedPlan.name} - ${credits.toLocaleString('pt-BR')} créditos/mês)`,
       amount,
-      txId,
-      merchantName: 'SUPERLOCUCAO',
-      merchantCity: 'SAO PAULO',
+      clientEmail: user?.email || 'contato@supermercado.com.br',
+      clientName: user?.name || user?.companyName || 'Lojista',
+      req,
     });
-    let pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
-    const boletoCode = `34191.79001 01043.510047 91020.150008 4 ${Math.floor(Date.now() / 100000)}0000${Math.round(amount * 100)}`;
-    let mpPaymentId: string | undefined;
 
-    // Se as credenciais oficiais do Mercado Pago estiverem ativas, gera o Pix Dinâmico no gateway
-    if (token && token.length > 15 && !token.includes('TEST-8291048291029384')) {
-      try {
-        const mpPixRes = await fetch('https://api.mercadopago.com/v1/payments', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json',
-            'X-Idempotency-Key': txId,
-          },
-          body: JSON.stringify({
-            transaction_amount: Number(amount),
-            description: `Assinatura ${matchedPlan.name} - SuperLocução IA`,
-            payment_method_id: 'pix',
-            payer: {
-              email: user?.email || 'contato@supermercado.com.br',
-              first_name: (user?.name || user?.companyName || 'Lojista').substring(0, 30),
-            },
-            external_reference: txId,
-            notification_url: `${appUrl}/api/webhooks/mercadopago`,
-          }),
-        });
-
-        if (mpPixRes.ok) {
-          const mpPixData = await mpPixRes.json();
-          if (mpPixData.point_of_interaction?.transaction_data?.qr_code) {
-            pixCopiaECola = mpPixData.point_of_interaction.transaction_data.qr_code;
-            if (mpPixData.point_of_interaction.transaction_data.qr_code_base64) {
-              pixQrCodeUrl = `data:image/png;base64,${mpPixData.point_of_interaction.transaction_data.qr_code_base64}`;
-            } else {
-              pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
-            }
-            mpPaymentId = String(mpPixData.id);
-          }
-        } else {
-          console.warn('[Mercado Pago Pix] Aviso ao gerar Pix dinâmico, usando chave cadastrada:', await mpPixRes.text());
-        }
-      } catch (err: any) {
-        console.warn('[Mercado Pago Pix] Erro ao conectar na API do MP, usando chave cadastrada:', err?.message || err);
-      }
+    if (!pref.checkoutUrl) {
+      return res.status(400).json({
+        error: pref.error || 'Não foi possível iniciar o pagamento no Mercado Pago.',
+      });
     }
 
     const tx: PaymentTransaction = {
@@ -1770,25 +1790,12 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
       creditsAdded: credits,
       creditsAmount: credits,
       status: 'pending',
-      paymentMethod: paymentMethod as any,
-      method: paymentMethod,
-      gateway: activeGateway === 'mercadopago' ? 'Mercado Pago' : activeGateway === 'asaas' ? 'Asaas' : 'Stripe',
-      pixCopiaECola,
-      pixQrCodeUrl,
-      mpPaymentId,
+      paymentMethod: 'mercadopago' as any,
+      method: 'mercadopago',
+      gateway: 'Mercado Pago',
+      checkoutUrl: pref.checkoutUrl,
       createdAt: new Date().toISOString(),
     };
-
-    const checkoutUrl = await createMercadoPagoPreference({
-      transactionId: tx.id,
-      title: tx.itemName || tx.description,
-      description: tx.description,
-      amount: tx.amount,
-      clientEmail: tx.clientEmail,
-      clientName: tx.userName || tx.companyName,
-      req,
-    });
-    tx.checkoutUrl = checkoutUrl;
 
     db.createPaymentTransaction(tx);
 
@@ -1799,11 +1806,9 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
       isSubscription: true,
       amount,
       credits,
-      paymentMethod,
-      pixCopiaECola,
-      pixQrCodeUrl,
-      boletoCode,
-      checkoutUrl,
+      paymentMethod: 'mercadopago',
+      gateway: 'Mercado Pago',
+      checkoutUrl: pref.checkoutUrl,
     });
   }
 
@@ -1816,54 +1821,20 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
   const amount = Number(matchedPkg.price) || 0;
   const credits = matchedPkg.credits || 300;
 
-  let pixCopiaECola = generatePixCopiaECola({
-    pixKey: effectivePixKey,
+  const pref = await createMercadoPagoPreference({
+    transactionId: txId,
+    title: `Recarga ${matchedPkg.name} - SuperLocução IA`,
+    description: `Recarga de Créditos (${matchedPkg.name} - ${credits.toLocaleString('pt-BR')} créditos)`,
     amount,
-    txId,
-    merchantName: 'SUPERLOCUCAO',
-    merchantCity: 'SAO PAULO',
+    clientEmail: user?.email || 'contato@supermercado.com.br',
+    clientName: user?.name || user?.companyName || 'Lojista',
+    req,
   });
-  let pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
-  const boletoCode = `34191.79001 01043.510047 91020.150008 4 ${Math.floor(Date.now() / 100000)}0000${Math.round(amount * 100)}`;
-  let mpPaymentId: string | undefined;
 
-  if (token && token.length > 15 && !token.includes('TEST-8291048291029384')) {
-    try {
-      const mpPixRes = await fetch('https://api.mercadopago.com/v1/payments', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-          'X-Idempotency-Key': txId,
-        },
-        body: JSON.stringify({
-          transaction_amount: Number(amount),
-          description: `Recarga de Créditos (${matchedPkg.name}) - SuperLocução IA`,
-          payment_method_id: 'pix',
-          payer: {
-            email: user?.email || 'contato@supermercado.com.br',
-            first_name: (user?.name || user?.companyName || 'Lojista').substring(0, 30),
-          },
-          external_reference: txId,
-          notification_url: `${appUrl}/api/webhooks/mercadopago`,
-        }),
-      });
-
-      if (mpPixRes.ok) {
-        const mpPixData = await mpPixRes.json();
-        if (mpPixData.point_of_interaction?.transaction_data?.qr_code) {
-          pixCopiaECola = mpPixData.point_of_interaction.transaction_data.qr_code;
-          if (mpPixData.point_of_interaction.transaction_data.qr_code_base64) {
-            pixQrCodeUrl = `data:image/png;base64,${mpPixData.point_of_interaction.transaction_data.qr_code_base64}`;
-          } else {
-            pixQrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
-          }
-          mpPaymentId = String(mpPixData.id);
-        }
-      }
-    } catch (err: any) {
-      console.warn('[Mercado Pago Pix] Erro ao conectar na API do MP, usando chave cadastrada:', err?.message || err);
-    }
+  if (!pref.checkoutUrl) {
+    return res.status(400).json({
+      error: pref.error || 'Não foi possível iniciar o pagamento no Mercado Pago.',
+    });
   }
 
   const tx: PaymentTransaction = {
@@ -1880,25 +1851,12 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
     creditsAdded: credits,
     creditsAmount: credits,
     status: 'pending',
-    paymentMethod: paymentMethod as any,
-    method: paymentMethod,
-    gateway: activeGateway === 'mercadopago' ? 'Mercado Pago' : activeGateway === 'asaas' ? 'Asaas' : 'Stripe',
-    pixCopiaECola,
-    pixQrCodeUrl,
-    mpPaymentId,
+    paymentMethod: 'mercadopago' as any,
+    method: 'mercadopago',
+    gateway: 'Mercado Pago',
+    checkoutUrl: pref.checkoutUrl,
     createdAt: new Date().toISOString(),
   };
-
-  const checkoutUrl = await createMercadoPagoPreference({
-    transactionId: tx.id,
-    title: tx.itemName || tx.description,
-    description: tx.description,
-    amount: tx.amount,
-    clientEmail: tx.clientEmail,
-    clientName: tx.userName || tx.companyName,
-    req,
-  });
-  tx.checkoutUrl = checkoutUrl;
 
   db.createPaymentTransaction(tx);
 
@@ -1909,11 +1867,9 @@ apiRouter.post('/credits/checkout', async (req: Request, res: Response) => {
     isSubscription: false,
     amount,
     credits,
-    paymentMethod,
-    pixCopiaECola,
-    pixQrCodeUrl,
-    boletoCode,
-    checkoutUrl,
+    paymentMethod: 'mercadopago',
+    gateway: 'Mercado Pago',
+    checkoutUrl: pref.checkoutUrl,
   });
 });
 
@@ -1943,6 +1899,11 @@ apiRouter.get('/credits/payment-status/:transactionId', async (req: Request, res
   const mpCheck = await checkMercadoPagoStatus(tx, gatewayConfig);
 
   if (mpCheck.approved) {
+    if (mpCheck.mpPaymentId) tx.mpPaymentId = mpCheck.mpPaymentId;
+    if (mpCheck.mappedMethod) {
+      tx.method = mpCheck.mappedMethod;
+      tx.paymentMethod = mpCheck.mappedMethod as any;
+    }
     const updatedTx = db.confirmPaymentTransaction(transactionId);
     await db.pgSaveAdminSettings(db.getAdminSettings()).catch(console.warn);
     const user = db.getUser(tx.userId);
@@ -1967,7 +1928,7 @@ apiRouter.get('/credits/payment-status/:transactionId', async (req: Request, res
 });
 
 apiRouter.post('/credits/confirm-checkout', async (req: Request, res: Response) => {
-  const { transactionId } = req.body;
+  const { transactionId, paymentId } = req.body;
   if (!transactionId) {
     return res.status(400).json({ error: 'transactionId é obrigatório' });
   }
@@ -1996,15 +1957,22 @@ apiRouter.post('/credits/confirm-checkout', async (req: Request, res: Response) 
   }
 
   // Consulta status real na API do Mercado Pago
-  const mpCheck = await checkMercadoPagoStatus(tx, gatewayConfig);
+  const mpCheck = await checkMercadoPagoStatus(tx, gatewayConfig, paymentId);
 
   if (!mpCheck.approved) {
     return res.status(400).json({
       success: false,
       approved: false,
       status: mpCheck.mpStatus,
-      message: 'Pagamento ainda não foi confirmado pelo Mercado Pago. Se você já realizou o Pix ou pagamento no aplicativo do seu banco, aguarde alguns instantes para a compensação e clique em verificar novamente.',
+      message: 'Pagamento ainda não foi confirmado pelo Mercado Pago. Conclua o pagamento (PIX, Cartão ou Boleto) na página do Mercado Pago e aguarde alguns instantes para a compensação.',
     });
+  }
+
+  // Atualiza dados reais retornados pelo Mercado Pago
+  if (mpCheck.mpPaymentId) tx.mpPaymentId = mpCheck.mpPaymentId;
+  if (mpCheck.mappedMethod) {
+    tx.method = mpCheck.mappedMethod;
+    tx.paymentMethod = mpCheck.mappedMethod as any;
   }
 
   // Pagamento REALMENTE aprovado pelo Mercado Pago!
@@ -2293,11 +2261,6 @@ apiRouter.get('/user/invoices', (req: Request, res: Response) => {
     )
     .map(p => {
       const amount = Number(p.amount) || 0;
-      const txId = p.id;
-      const gatewayConfig = db.getGatewayConfig();
-      const effectivePixKey = (gatewayConfig?.pixKey || process.env.PIX_KEY || 'contato@nailashopmix.com.br').trim();
-      const pixCopiaECola = p.pixCopiaECola || generatePixCopiaECola({ pixKey: effectivePixKey, amount, txId });
-      const pixQrCodeUrl = p.pixQrCodeUrl || `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
 
       return {
         ...p,
@@ -2306,11 +2269,10 @@ apiRouter.get('/user/invoices', (req: Request, res: Response) => {
         clientName: p.clientName || user?.name || user?.companyName || 'Lojista',
         clientEmail: p.clientEmail || user?.email || '',
         itemName: p.itemName || p.description || (p.type === 'subscription' ? 'Assinatura Mensal' : 'Recarga de Créditos'),
-        method: p.method || p.paymentMethod || 'pix',
-        paymentMethod: p.paymentMethod || p.method || 'pix',
+        method: p.method || p.paymentMethod || 'mercadopago',
+        paymentMethod: p.paymentMethod || p.method || 'mercadopago',
+        gateway: p.gateway || 'Mercado Pago',
         amount,
-        pixCopiaECola,
-        pixQrCodeUrl,
       };
     });
 
@@ -2396,11 +2358,6 @@ apiRouter.get('/admin/payments', (_req: Request, res: Response) => {
   const payments = db.getPaymentTransactions().map(p => {
     const u = p.userId ? db.getUser(p.userId) : null;
     const amount = Number(p.amount) || 0;
-    const txId = p.id;
-    const gatewayConfig = db.getGatewayConfig();
-    const effectivePixKey = (gatewayConfig?.pixKey || process.env.PIX_KEY || 'contato@nailashopmix.com.br').trim();
-    const pixCopiaECola = p.pixCopiaECola || generatePixCopiaECola({ pixKey: effectivePixKey, amount, txId });
-    const pixQrCodeUrl = p.pixQrCodeUrl || `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(pixCopiaECola)}`;
 
     return {
       ...p,
@@ -2409,11 +2366,10 @@ apiRouter.get('/admin/payments', (_req: Request, res: Response) => {
       clientName: p.companyName || u?.companyName || p.userName || p.clientName || 'Supermercado',
       clientEmail: p.clientEmail || u?.email || '',
       itemName: p.itemName || p.description || (p.type === 'subscription' ? 'Assinatura Mensal' : 'Recarga de Créditos'),
-      method: p.method || p.paymentMethod || 'pix',
-      paymentMethod: p.paymentMethod || p.method || 'pix',
+      method: p.method || p.paymentMethod || 'mercadopago',
+      paymentMethod: p.paymentMethod || p.method || 'mercadopago',
+      gateway: p.gateway || 'Mercado Pago',
       amount,
-      pixCopiaECola,
-      pixQrCodeUrl,
     };
   });
   const approved = payments.filter(p => p.status === 'approved');
@@ -2522,35 +2478,64 @@ apiRouter.all(['/webhooks/mercadopago', '/webhooks/payment'], async (req: Reques
   }
 
   try {
-    const topic = (req.query.topic || req.query.type || req.body?.type || req.body?.topic || req.body?.action || '') as string;
-    let paymentId = (req.query.id || req.query['data.id'] || req.body?.data?.id || req.body?.id || '') as string;
+    const topic = String(req.query.topic || req.query.type || req.body?.type || req.body?.topic || req.body?.action || '').toLowerCase();
+    let resourceId = String(req.query.id || req.query['data.id'] || req.body?.data?.id || req.body?.id || '');
 
-    if (!paymentId && typeof req.body?.resource === 'string') {
-      const match = req.body.resource.match(/\/payments\/(\d+)/);
-      if (match) paymentId = match[1];
+    if (!resourceId && typeof req.body?.resource === 'string') {
+      const match = req.body.resource.match(/\/(?:payments|merchant_orders)\/(\d+)/);
+      if (match) resourceId = match[1];
     }
-    console.log(`[Mercado Pago Webhook] Notificação recebida - Topic/Action: ${topic}, ID: ${paymentId}`);
+    console.log(`[Mercado Pago Webhook] Notificação recebida - Topic/Action: ${topic}, ID: ${resourceId}`);
 
-    if (paymentId) {
+    if (resourceId) {
       const gatewayConfig = db.getGatewayConfig();
       const token = (gatewayConfig?.mercadoPagoAccessToken || process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
 
       if (token && token.length > 10) {
-        const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
+        const approveAndSync = async (extRef: string, mpPaymentId?: string, paymentTypeId?: string, paymentMethodId?: string) => {
+          const allPayments = db.getPaymentTransactions();
+          const targetTx = allPayments.find(p => p.id === extRef);
+          if (targetTx) {
+            if (mpPaymentId) targetTx.mpPaymentId = String(mpPaymentId);
+            const mapped = mapMercadoPagoMethod(paymentTypeId, paymentMethodId);
+            if (mapped) {
+              targetTx.method = mapped;
+              targetTx.paymentMethod = mapped as any;
+            }
+          }
+          const confirmed = db.confirmPaymentTransaction(extRef);
+          if (confirmed) {
+            console.log(`[Mercado Pago Webhook] ✅ Transação ${extRef} confirmada e créditos liberados.`);
+            await db.pgSaveAdminSettings(db.getAdminSettings()).catch(console.warn);
+          }
+        };
 
-        if (mpRes.ok) {
-          const mpData = await mpRes.json();
-          const extRef = mpData.external_reference;
-          const status = mpData.status;
-          console.log(`[Mercado Pago Webhook] Pagamento #${paymentId} - Status: ${status}, Transação Ref: ${extRef}`);
+        if (topic.includes('merchant_order')) {
+          const moRes = await fetch(`https://api.mercadopago.com/merchant_orders/${encodeURIComponent(resourceId)}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (moRes.ok) {
+            const moData = await moRes.json();
+            const extRef = moData.external_reference;
+            const approvedPay = (moData.payments || []).find((p: any) => p.status === 'approved');
+            console.log(`[Mercado Pago Webhook] MerchantOrder #${resourceId} - Ref: ${extRef}, ApprovedPay: ${approvedPay?.id || 'none'}`);
+            if (approvedPay && extRef) {
+              await approveAndSync(extRef, String(approvedPay.id), approvedPay.payment_type, approvedPay.payment_method_id);
+            }
+          }
+        } else {
+          const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(resourceId)}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
 
-          if (status === 'approved' && extRef) {
-            const confirmed = db.confirmPaymentTransaction(extRef);
-            if (confirmed) {
-              console.log(`[Mercado Pago Webhook] ✅ Transação ${extRef} confirmada e créditos liberados.`);
-              await db.pgSaveAdminSettings(db.getAdminSettings()).catch(console.warn);
+          if (mpRes.ok) {
+            const mpData = await mpRes.json();
+            const extRef = mpData.external_reference;
+            const status = mpData.status;
+            console.log(`[Mercado Pago Webhook] Pagamento #${resourceId} - Status: ${status}, Transação Ref: ${extRef}`);
+
+            if (status === 'approved' && extRef) {
+              await approveAndSync(extRef, String(mpData.id), mpData.payment_type_id, mpData.payment_method_id);
             }
           }
         }

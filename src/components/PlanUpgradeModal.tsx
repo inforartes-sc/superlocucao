@@ -18,6 +18,7 @@ import {
   Store,
   Radio,
   Radio as RadioIcon,
+  ExternalLink,
 } from 'lucide-react';
 import { CommercialPlan, UserProfile } from '../types';
 import { api } from '../services/api';
@@ -154,21 +155,19 @@ export const PlanUpgradeModal: React.FC<PlanUpgradeModalProps> = ({
   const handleSelectPlan = async (plan: CommercialPlan) => {
     if (plan.price === 0) return; // Free plan
     setSelectedPlan(plan);
-    setPaymentMethod('pix');
-    setCopiedPix(false);
-    setCopiedBoleto(false);
+    setCheckoutData(null);
     setIsInitializingCheckout(true);
     setStep('checkout');
 
     try {
       const res = await api.createCheckout({
         planId: plan.id,
-        paymentMethod: 'pix',
+        paymentMethod: 'mercadopago',
       });
       setCheckoutData(res);
     } catch (err: any) {
       console.error('Erro ao iniciar checkout de plano:', err);
-      alert(`Não foi possível iniciar o pagamento do plano: ${err.message}`);
+      alert(`Não foi possível iniciar o pagamento no Mercado Pago: ${err.message}`);
       setStep('select');
       setSelectedPlan(null);
     } finally {
@@ -444,8 +443,8 @@ export const PlanUpgradeModal: React.FC<PlanUpgradeModalProps> = ({
             {isInitializingCheckout ? (
               <div className="py-16 text-center space-y-3">
                 <Loader2 className="w-10 h-10 animate-spin text-orange-500 mx-auto" />
-                <h4 className="text-base font-bold text-white">Preparando checkout de pagamento seguro...</h4>
-                <p className="text-xs text-zinc-400">Conectando ao gateway e gerando QR Code Pix...</p>
+                <h4 className="text-base font-bold text-white">Preparando ambiente seguro do Mercado Pago...</h4>
+                <p className="text-xs text-zinc-400">Gerando link oficial para pagamento (PIX, Cartão ou Boleto)...</p>
               </div>
             ) : (
               <>
@@ -468,255 +467,113 @@ export const PlanUpgradeModal: React.FC<PlanUpgradeModalProps> = ({
                   </div>
                 </div>
 
-                {/* Payment Method Selector Tabs */}
-                <div>
-                  <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-2">
-                    Forma de Pagamento
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleChangePaymentMethod('pix')}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between ${
-                        paymentMethod === 'pix'
-                          ? 'border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20'
-                          : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full mb-1">
-                        <QrCode className={`w-4 h-4 ${paymentMethod === 'pix' ? 'text-orange-400' : 'text-zinc-500'}`} />
+                {/* Condições de Pagamento no Mercado Pago */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
+                      Condições de Pagamento no Mercado Pago
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                      <ShieldCheck className="w-3 h-3" />
+                      Ambiente Seguro
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="p-3.5 rounded-2xl border border-zinc-800 bg-zinc-900/70 flex flex-col justify-between">
+                      <div className="flex items-center justify-between w-full mb-1.5">
+                        <QrCode className="w-4 h-4 text-emerald-400" />
                         <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">
                           Imediato
                         </span>
                       </div>
                       <span className="text-xs font-black text-white">PIX</span>
-                      <span className="text-[10px] text-zinc-400">QR Code Instantâneo</span>
-                    </button>
+                      <span className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
+                        QR Code e Copia e Cola gerados direto no Mercado Pago.
+                      </span>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleChangePaymentMethod('credit_card')}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between ${
-                        paymentMethod === 'credit_card'
-                          ? 'border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20'
-                          : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full mb-1">
-                        <CreditCard className={`w-4 h-4 ${paymentMethod === 'credit_card' ? 'text-orange-400' : 'text-zinc-500'}`} />
+                    <div className="p-3.5 rounded-2xl border border-zinc-800 bg-zinc-900/70 flex flex-col justify-between">
+                      <div className="flex items-center justify-between w-full mb-1.5">
+                        <CreditCard className="w-4 h-4 text-blue-400" />
                         <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400">
-                          Cartão
+                          Na Hora
                         </span>
                       </div>
                       <span className="text-xs font-black text-white">Cartão de Crédito</span>
-                      <span className="text-[10px] text-zinc-400">Aprovação imediata</span>
-                    </button>
+                      <span className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
+                        Aprovação imediata com opções de parcelamento.
+                      </span>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleChangePaymentMethod('boleto')}
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between ${
-                        paymentMethod === 'boleto'
-                          ? 'border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20'
-                          : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/60'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full mb-1">
-                        <Receipt className={`w-4 h-4 ${paymentMethod === 'boleto' ? 'text-orange-400' : 'text-zinc-500'}`} />
-                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400">
+                    <div className="p-3.5 rounded-2xl border border-zinc-800 bg-zinc-900/70 flex flex-col justify-between">
+                      <div className="flex items-center justify-between w-full mb-1.5">
+                        <Receipt className="w-4 h-4 text-amber-400" />
+                        <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400">
                           Bancário
                         </span>
                       </div>
-                      <span className="text-xs font-black text-white">Boleto</span>
-                      <span className="text-[10px] text-zinc-400">Compensação bancária</span>
-                    </button>
+                      <span className="text-xs font-black text-white">Boleto Bancário</span>
+                      <span className="text-[11px] text-zinc-400 mt-0.5 leading-snug">
+                        Compensação em até 1 dia útil com liberação automática.
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Aviso Informativo de Redirecionamento */}
+                  <div className="bg-blue-950/30 border border-blue-500/30 rounded-2xl p-4 space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs font-black text-blue-300">
+                      <ShieldCheck className="w-4 h-4 text-blue-400 shrink-0" />
+                      <span>Pagamento 100% Gerenciado pelo Mercado Pago</span>
+                    </div>
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      Ao clicar no botão abaixo, você será direcionado com segurança para a plataforma oficial do <strong>Mercado Pago</strong>, onde escolherá sua forma de pagamento — <strong>PIX (com QR Code gerado lá)</strong>, <strong>Cartão de Crédito</strong> ou <strong>Boleto</strong>. Assim que o Mercado Pago confirmar o pagamento, seu plano e créditos serão liberados automaticamente.
+                    </p>
                   </div>
                 </div>
 
-                {/* PIX TAB */}
-                {paymentMethod === 'pix' && (
-                  <div className="space-y-4">
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center space-y-3">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-                        <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Liberação automática em menos de 10 segundos</span>
-                      </div>
-
-                      {/* QR CODE */}
-                      {checkoutData?.pixQrCodeUrl ? (
-                        <div className="relative inline-block mx-auto p-2 bg-white rounded-2xl border-2 border-zinc-700 shadow-lg">
-                          <img
-                            src={checkoutData.pixQrCodeUrl}
-                            alt="QR Code Pix"
-                            className="w-40 h-40 object-contain rounded-xl mx-auto"
-                          />
-                        </div>
-                      ) : (
-                        <div className="w-40 h-40 bg-zinc-800 rounded-xl flex items-center justify-center mx-auto text-zinc-500 text-xs">
-                          Gerando QR Code...
-                        </div>
-                      )}
-
-                      <p className="text-xs text-zinc-300">
-                        Aponte a câmera do app do seu banco para o QR Code acima ou use a chave Copia e Cola abaixo:
-                      </p>
-
-                      {/* Pix Copia e Cola Input with Button */}
-                      {checkoutData?.pixCopiaECola && (
-                        <div className="flex items-center gap-2 max-w-lg mx-auto">
-                          <input
-                            type="text"
-                            readOnly
-                            value={checkoutData.pixCopiaECola}
-                            className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-zinc-300 font-mono select-all focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleCopyPix}
-                            className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
-                              copiedPix
-                                ? 'bg-emerald-500 text-zinc-950'
-                                : 'bg-orange-500 hover:bg-orange-400 text-zinc-950'
-                            }`}
-                          >
-                            {copiedPix ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                            <span>{copiedPix ? 'Copiado!' : 'Copiar Pix'}</span>
-                          </button>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-center gap-2 text-[11px] text-amber-400/90 pt-1">
-                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
-                        <span>Aguardando confirmação do Mercado Pago... O plano é ativado automaticamente assim que você pagar.</span>
-                      </div>
+                {/* Ações de Redirecionamento e Verificação */}
+                <div className="space-y-2.5 pt-1">
+                  {checkoutData?.checkoutUrl ? (
+                    <a
+                      href={checkoutData.checkoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-4 bg-gradient-to-r from-[#009ee3] to-[#007eb5] hover:from-[#008cd0] hover:to-[#006fa1] text-white font-black rounded-2xl text-sm transition cursor-pointer shadow-xl shadow-blue-500/25 flex items-center justify-center gap-2 text-center"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Fazer Pagamento no Mercado Pago ➔</span>
+                    </a>
+                  ) : (
+                    <div className="w-full py-3.5 bg-zinc-800 text-zinc-400 font-bold rounded-2xl text-xs text-center">
+                      Gerando link seguro do Mercado Pago...
                     </div>
+                  )}
 
-                    {/* Action Button for Pix */}
-                    <div className="pt-2">
-                      <button
-                        type="button"
-                        onClick={handleConfirmPayment}
-                        disabled={isConfirmingPayment}
-                        className="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-zinc-950 font-black rounded-2xl text-sm transition cursor-pointer shadow-xl shadow-emerald-500/25 flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60"
-                      >
-                        {isConfirmingPayment ? (
-                          <>
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                            <span>Consultando Mercado Pago...</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="w-5 h-5" />
-                            <span>Verificar Pagamento no Mercado Pago</span>
-                          </>
-                        )}
-                      </button>
-                      <p className="text-center text-[11px] text-zinc-500 mt-2">
-                        O sistema consulta a confirmação oficial diretamente no Mercado Pago para liberar o seu acesso.
-                      </p>
-                    </div>
+                  <div className="flex items-center justify-center gap-2 text-[11px] text-amber-400/90 pt-1">
+                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+                    <span>Aguardando confirmação automática do Mercado Pago... O plano ativa sozinho assim que você pagar.</span>
                   </div>
-                )}
 
-                {/* CREDIT CARD TAB */}
-                {paymentMethod === 'credit_card' && (
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 space-y-4 text-center">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center mx-auto text-blue-400">
-                      <CreditCard className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="text-base font-black text-white">Pagamento Seguro com Cartão de Crédito</h4>
-                      <p className="text-xs text-zinc-400 mt-1 max-w-md mx-auto leading-relaxed">
-                        Para sua total segurança e proteção contra fraudes, você será direcionado para o ambiente oficial protegido do <strong>Mercado Pago</strong> com parcelamento e aprovação imediata.
-                      </p>
-                    </div>
-
-                    <div className="pt-2 space-y-2.5 max-w-md mx-auto">
-                      {checkoutData?.checkoutUrl ? (
-                        <a
-                          href={checkoutData.checkoutUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-zinc-950 font-black rounded-2xl text-sm transition cursor-pointer shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2 text-center"
-                        >
-                          <CreditCard className="w-4 h-4" />
-                          <span>Pagar com Cartão no Mercado Pago ➔</span>
-                        </a>
-                      ) : (
-                        <div className="text-xs text-zinc-500">Gerando link do Mercado Pago...</div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={handleConfirmPayment}
-                        disabled={isConfirmingPayment}
-                        className="w-full py-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold rounded-2xl text-xs transition cursor-pointer flex items-center justify-center gap-2"
-                      >
-                        {isConfirmingPayment ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Consultando confirmação...</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                            <span>Já realizei o pagamento no Mercado Pago — Verificar Liberação</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* BOLETO TAB */}
-                {paymentMethod === 'boleto' && (
-                  <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center space-y-4">
-                    <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-400">
-                      <Receipt className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="text-base font-black text-white">Pagamento via Boleto Bancário</h4>
-                      <p className="text-xs text-zinc-400 mt-1 max-w-md mx-auto leading-relaxed">
-                        Gere seu boleto bancário oficial do <strong>Mercado Pago</strong> para pagamento em qualquer banco, lotérica ou internet banking. A compensação ocorre em até 1 dia útil.
-                      </p>
-                    </div>
-
-                    <div className="pt-2 space-y-2.5 max-w-md mx-auto">
-                      {checkoutData?.checkoutUrl ? (
-                        <a
-                          href={checkoutData.checkoutUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-zinc-950 font-black rounded-2xl text-sm transition cursor-pointer shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2 text-center"
-                        >
-                          <Receipt className="w-4 h-4" />
-                          <span>Gerar Boleto no Mercado Pago ➔</span>
-                        </a>
-                      ) : (
-                        <div className="text-xs text-zinc-500">Gerando link do Mercado Pago...</div>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={handleConfirmPayment}
-                        disabled={isConfirmingPayment}
-                        className="w-full py-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold rounded-2xl text-xs transition cursor-pointer flex items-center justify-center gap-2"
-                      >
-                        {isConfirmingPayment ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Consultando compensação...</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                            <span>Já paguei o boleto — Verificar Confirmação</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={handleConfirmPayment}
+                    disabled={isConfirmingPayment}
+                    className="w-full py-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 font-bold rounded-2xl text-xs transition cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    {isConfirmingPayment ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Consultando confirmação no Mercado Pago...</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        <span>Já realizei o pagamento no Mercado Pago — Verificar Liberação</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </>
             )}
           </div>

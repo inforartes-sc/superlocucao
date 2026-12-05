@@ -381,9 +381,10 @@ export const api = {
       amount: number;
       credits: number;
       paymentMethod: string;
-      pixCopiaECola: string;
-      pixQrCodeUrl: string;
-      boletoCode: string;
+      gateway?: string;
+      pixCopiaECola?: string;
+      pixQrCodeUrl?: string;
+      boletoCode?: string;
       checkoutUrl?: string;
     }>('/credits/checkout', {
       method: 'POST',
@@ -397,9 +398,11 @@ export const api = {
     }>(`/invoices/${invoiceId}/checkout-url`, {
       method: 'POST',
     }),
-  confirmCheckout: (transactionId: string) =>
+  confirmCheckout: (transactionId: string, paymentId?: string) =>
     request<{
       success: boolean;
+      approved?: boolean;
+      status?: string;
       user?: User;
       plan?: string;
       creditsBalance: number;
@@ -408,7 +411,7 @@ export const api = {
       transaction: any;
     }>('/credits/confirm-checkout', {
       method: 'POST',
-      body: JSON.stringify({ transactionId }),
+      body: JSON.stringify({ transactionId, ...(paymentId ? { paymentId } : {}) }),
     }),
   getPaymentStatus: (transactionId: string) =>
     request<{

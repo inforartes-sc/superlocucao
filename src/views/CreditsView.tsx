@@ -212,17 +212,24 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
     // Detecção de retorno automático do Mercado Pago
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
-      const paymentStatus = urlParams.get('payment_status') || urlParams.get('status');
+      const paymentStatus = urlParams.get('payment_status') || urlParams.get('collection_status') || urlParams.get('status');
       const tx = urlParams.get('tx') || urlParams.get('external_reference');
+      const mpPaymentId = urlParams.get('payment_id') || urlParams.get('collection_id') || undefined;
       if ((paymentStatus === 'success' || paymentStatus === 'approved') && tx) {
-        api.confirmCheckout(tx).then(res => {
-          if (res.success) {
+        api.confirmCheckout(tx, mpPaymentId).then(res => {
+          if (res && (res.approved || res.success)) {
             loadInvoices();
+            loadHistory();
             onRefreshUser();
-            alert('🎉 Pagamento confirmado com sucesso pelo Mercado Pago! Sua assinatura foi renovada.');
+            setSuccessMessage(res.message || '🎉 Pagamento confirmado com sucesso pelo Mercado Pago! Seu plano e créditos foram atualizados.');
+            setTimeout(() => setSuccessMessage(null), 9000);
             window.history.replaceState({}, document.title, window.location.pathname);
           }
         }).catch(console.warn);
+      } else if ((paymentStatus === 'pending' || paymentStatus === 'in_process') && tx) {
+        setSuccessMessage('⏳ Seu pagamento está em processamento no Mercado Pago. Assim que for compensado, seu plano e créditos serão liberados automaticamente.');
+        setTimeout(() => setSuccessMessage(null), 9000);
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
     }
 
@@ -239,34 +246,32 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
       .catch(console.warn);
   }, [user?.creditsBalance, user?.plan]);
 
-  // Redirecionamento Direto para o Mercado Pago (Checkout Pro)
+  // Redirecionamento para o Mercado Pago (Checkout Pro) de uma Fatura
   const handlePayInvoiceWithMercadoPago = async (invoice: PaymentTransaction) => {
     setLoadingMpRedirect(invoice.id);
     try {
       const res = await api.getInvoiceCheckoutUrl(invoice.id);
       if (res && res.checkoutUrl) {
-        window.location.href = res.checkoutUrl;
+        window.open(res.checkoutUrl, '_blank', 'noopener,noreferrer');
         return;
       }
-      setSelectedInvoiceForPayment(invoice);
+      alert('Não foi possível gerar o link do Mercado Pago no momento. Tente novamente em instantes.');
     } catch (e: any) {
       console.warn('Falha ao obter link do Mercado Pago:', e);
-      setSelectedInvoiceForPayment(invoice);
+      alert(e.message || 'Não foi possível conectar ao Mercado Pago. Tente novamente.');
     } finally {
       setLoadingMpRedirect(null);
     }
   };
 
-  // Open Checkout for Recharge Package (Redireciona diretamente para o Mercado Pago)
+  // Open Checkout Popup for Recharge Package (Informativo + Redirecionamento ao Mercado Pago)
   const handleOpenCheckout = async (pkg: RechargePackage) => {
     setLoadingCheckoutPkgId(pkg.id);
     setSelectedPkg(pkg);
     setSelectedPlan(null);
     setPaymentSuccess(false);
     setSuccessCreditsAdded(0);
-    setPaymentMethod('pix');
-    setCopiedPix(false);
-    setCopiedBoleto(false);
+    setCheckoutData(null);
     setIsInitializingCheckout(true);
 
     try {
@@ -274,14 +279,10 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
         packageId: pkg.id,
         paymentMethod: 'mercadopago',
       });
-      if (checkoutRes && checkoutRes.checkoutUrl) {
-        window.location.href = checkoutRes.checkoutUrl;
-        return;
-      }
       setCheckoutData(checkoutRes);
     } catch (e: any) {
       console.error('Erro ao gerar checkout:', e);
-      alert(`Não foi possível iniciar o checkout: ${e.message}`);
+      alert(`Não foi possível iniciar o pagamento no Mercado Pago: ${e.message}`);
       setSelectedPkg(null);
     } finally {
       setIsInitializingCheckout(false);
@@ -289,7 +290,7 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
     }
   };
 
-  // Open Checkout for Plan Upgrade
+  // Open Checkout Popup for Plan Upgrade (Informativo + Redirecionamento ao Mercado Pago)
   const handleOpenPlanCheckout = async (plan: CommercialPlan) => {
     if (plan.price === 0) return;
     setLoadingCheckoutPlanId(plan.id);
@@ -297,20 +298,18 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
     setSelectedPkg(null);
     setPaymentSuccess(false);
     setSuccessCreditsAdded(0);
-    setPaymentMethod('pix');
-    setCopiedPix(false);
-    setCopiedBoleto(false);
+    setCheckoutData(null);
     setIsInitializingCheckout(true);
 
     try {
       const checkoutRes = await api.createCheckout({
         planId: plan.id,
-        paymentMethod: 'pix',
+        paymentMethod: 'mercadopago',
       });
       setCheckoutData(checkoutRes);
     } catch (e: any) {
       console.error('Erro ao gerar checkout de plano:', e);
-      alert(`Não foi possível iniciar o pagamento do plano: ${e.message}`);
+      alert(`Não foi possível iniciar o pagamento no Mercado Pago: ${e.message}`);
       setSelectedPlan(null);
     } finally {
       setIsInitializingCheckout(false);
@@ -798,7 +797,7 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
                   </h3>
                   <p className="text-xs text-slate-600 mt-0.5">
                     {pendingRenewalInvoice.dueDate ? `Vencimento em ${new Date(pendingRenewalInvoice.dueDate).toLocaleDateString('pt-BR')}. ` : ''}
-                    Efetue o pagamento via PIX para garantir a renovação automática e o crédito de +{(pendingRenewalInvoice.creditsAdded || pendingRenewalInvoice.creditsAmount || 1500).toLocaleString('pt-BR')} créditos.
+                    Efetue o pagamento pelo Mercado Pago (PIX, Cartão de Crédito ou Boleto) para garantir a renovação automática e o crédito de +{(pendingRenewalInvoice.creditsAdded || pendingRenewalInvoice.creditsAmount || 1500).toLocaleString('pt-BR')} créditos.
                   </p>
                 </div>
               </div>
@@ -806,30 +805,11 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
               <div className="flex flex-col sm:flex-row items-center gap-2.5 shrink-0 self-stretch sm:self-auto">
                 <button
                   type="button"
-                  onClick={() => handlePayInvoiceWithMercadoPago(pendingRenewalInvoice)}
-                  disabled={loadingMpRedirect === pendingRenewalInvoice.id}
+                  onClick={() => setSelectedInvoiceForPayment(pendingRenewalInvoice)}
                   className="w-full sm:w-auto px-6 py-3.5 bg-gradient-to-r from-[#009ee3] to-[#0082ba] hover:from-[#008cd0] hover:to-[#0074a6] text-white font-black rounded-2xl text-xs sm:text-sm shadow-xl shadow-blue-500/25 transition cursor-pointer flex items-center justify-center gap-2"
                 >
-                  {loadingMpRedirect === pendingRenewalInvoice.id ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Conectando ao Mercado Pago...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard className="w-4 h-4" />
-                      <span>Pagar no Mercado Pago (Cartão, PIX ou Boleto)</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedInvoiceForPayment(pendingRenewalInvoice)}
-                  className="w-full sm:w-auto px-4 py-3.5 bg-white/60 hover:bg-white text-slate-800 font-bold rounded-2xl text-xs border border-slate-300 transition cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
-                  title="Ver QR Code e PIX Copia e Cola Direto"
-                >
-                  <QrCode className="w-4 h-4 text-emerald-600" />
-                  <span>PIX Direto</span>
+                  <CreditCard className="w-4 h-4" />
+                  <span>Pagar no Mercado Pago (PIX, Cartão ou Boleto)</span>
                 </button>
               </div>
             </div>
@@ -1006,7 +986,13 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
                             )}
                           </td>
                           <td className="py-3.5 px-4 font-semibold text-slate-700">
-                            {(inv.method === 'pix' || inv.paymentMethod === 'pix') ? '⚡ PIX' : '💳 Cartão'}
+                            {(inv.method === 'pix' || inv.paymentMethod === 'pix')
+                              ? '⚡ PIX (Mercado Pago)'
+                              : (inv.method === 'boleto' || inv.paymentMethod === 'boleto')
+                              ? '📄 Boleto (Mercado Pago)'
+                              : (inv.method === 'credit_card' || inv.paymentMethod === 'credit_card')
+                              ? '💳 Cartão (Mercado Pago)'
+                              : '🛡️ Mercado Pago'}
                           </td>
                           <td className="py-3.5 px-4 font-black text-slate-900">
                             R$ {Number(inv.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -1029,30 +1015,12 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
                               <div className="flex items-center justify-end gap-1.5 flex-nowrap">
                                 <button
                                   type="button"
-                                  onClick={() => handlePayInvoiceWithMercadoPago(inv)}
-                                  disabled={loadingMpRedirect === inv.id}
-                                  className="px-3 py-1.5 bg-[#009ee3] hover:bg-[#0082ba] disabled:opacity-50 text-white rounded-xl font-black text-xs transition cursor-pointer shadow-sm inline-flex items-center gap-1.5 shrink-0"
-                                  title="Pagar no Mercado Pago (Cartão, PIX ou Boleto)"
-                                >
-                                  {loadingMpRedirect === inv.id ? (
-                                    <>
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                      <span>Abrindo...</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <CreditCard className="w-3.5 h-3.5" />
-                                      <span>Pagar Fatura</span>
-                                    </>
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
                                   onClick={() => setSelectedInvoiceForPayment(inv)}
-                                  className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition cursor-pointer shrink-0"
-                                  title="Ver QR Code e PIX Copia e Cola"
+                                  className="px-3 py-1.5 bg-[#009ee3] hover:bg-[#0082ba] text-white rounded-xl font-black text-xs transition cursor-pointer shadow-sm inline-flex items-center gap-1.5 shrink-0"
+                                  title="Pagar no Mercado Pago (PIX, Cartão ou Boleto)"
                                 >
-                                  <QrCode className="w-3.5 h-3.5" />
+                                  <CreditCard className="w-3.5 h-3.5" />
+                                  <span>Pagar Fatura</span>
                                 </button>
                               </div>
                             )}
@@ -1221,8 +1189,8 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
                 /* LOADING STATE */
                 <div className="py-12 text-center space-y-3">
                   <Loader2 className="w-10 h-10 animate-spin text-blue-600 mx-auto" />
-                  <p className="text-sm font-bold text-slate-700">Preparando checkout de pagamento seguro...</p>
-                  <p className="text-xs text-slate-400">Conectando ao gateway e gerando QR Code Pix...</p>
+                  <p className="text-sm font-bold text-slate-700">Preparando ambiente seguro do Mercado Pago...</p>
+                  <p className="text-xs text-slate-400">Gerando seu link oficial de pagamento (PIX, Cartão ou Boleto)...</p>
                 </div>
               ) : (
                 /* CHECKOUT FORM */
@@ -1265,262 +1233,113 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
                     </div>
                   ) : null}
 
-                  {/* Payment Method Selector Tabs */}
-                  <div>
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-2">
-                      Escolha a Forma de Pagamento
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleChangePaymentMethod('pix')}
-                        className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between ${
-                          paymentMethod === 'pix'
-                            ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-500/20'
-                            : 'border-slate-200 hover:border-slate-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between w-full mb-1">
-                          <QrCode className={`w-4 h-4 ${paymentMethod === 'pix' ? 'text-blue-600' : 'text-slate-400'}`} />
+                  {/* Informativo de Condições de Pagamento (Gerenciado 100% pelo Mercado Pago) */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
+                        Condições de Pagamento no Mercado Pago
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                        <ShieldCheck className="w-3 h-3" />
+                        Ambiente 100% Seguro
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+                        <div className="flex items-center justify-between w-full mb-1.5">
+                          <QrCode className="w-4 h-4 text-emerald-600" />
                           <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
                             Imediato
                           </span>
                         </div>
                         <span className="text-xs font-extrabold text-slate-900">PIX</span>
-                        <span className="text-[10px] text-slate-500">QR Code / Copia e Cola</span>
-                      </button>
+                        <span className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          QR Code e Copia e Cola gerados direto no Mercado Pago.
+                        </span>
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleChangePaymentMethod('credit_card')}
-                        className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between ${
-                          paymentMethod === 'credit_card'
-                            ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-500/20'
-                            : 'border-slate-200 hover:border-slate-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between w-full mb-1">
-                          <CreditCard className={`w-4 h-4 ${paymentMethod === 'credit_card' ? 'text-blue-600' : 'text-slate-400'}`} />
+                      <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+                        <div className="flex items-center justify-between w-full mb-1.5">
+                          <CreditCard className="w-4 h-4 text-blue-600" />
                           <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
-                            1x sem juros
+                            Na Hora
                           </span>
                         </div>
-                        <span className="text-xs font-extrabold text-slate-900">Cartão</span>
-                        <span className="text-[10px] text-slate-500">Crédito à vista</span>
-                      </button>
+                        <span className="text-xs font-extrabold text-slate-900">Cartão de Crédito</span>
+                        <span className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          Aprovação imediata com opções de parcelamento.
+                        </span>
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleChangePaymentMethod('boleto')}
-                        className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-between ${
-                          paymentMethod === 'boleto'
-                            ? 'border-blue-600 bg-blue-50/50 ring-2 ring-blue-500/20'
-                            : 'border-slate-200 hover:border-slate-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between w-full mb-1">
-                          <Receipt className={`w-4 h-4 ${paymentMethod === 'boleto' ? 'text-blue-600' : 'text-slate-400'}`} />
-                          <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                      <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between">
+                        <div className="flex items-center justify-between w-full mb-1.5">
+                          <Receipt className="w-4 h-4 text-amber-600" />
+                          <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
                             Bancário
                           </span>
                         </div>
-                        <span className="text-xs font-extrabold text-slate-900">Boleto</span>
-                        <span className="text-[10px] text-slate-500">Compensação bancária</span>
-                      </button>
+                        <span className="text-xs font-extrabold text-slate-900">Boleto Bancário</span>
+                        <span className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                          Compensação em até 1 dia útil com liberação automática.
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Aviso Informativo de Redirecionamento */}
+                    <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 space-y-1.5">
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-blue-950">
+                        <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                        <span>Pagamento Gerenciado Diretamente pelo Mercado Pago</span>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        Ao clicar em <strong>Fazer Pagamento no Mercado Pago</strong>, você será direcionado para a plataforma oficial do <strong>Mercado Pago</strong>, onde poderá escolher entre <strong>PIX (QR Code gerado lá)</strong>, <strong>Cartão de Crédito</strong> ou <strong>Boleto</strong>. Assim que o Mercado Pago confirmar o pagamento, seu plano e créditos serão liberados automaticamente.
+                      </p>
                     </div>
                   </div>
 
-                  {/* TAB 1: PIX PAYMENT */}
-                  {paymentMethod === 'pix' && (
-                    <div className="space-y-4 pt-1">
-                      <div className="bg-white border border-slate-200 rounded-2xl p-4 text-center space-y-3">
-                        <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                          <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Liberação em menos de 10 segundos</span>
-                        </div>
-
-                        {/* QR CODE */}
-                        {checkoutData?.pixQrCodeUrl ? (
-                          <div className="relative inline-block mx-auto p-2 bg-white rounded-2xl border-2 border-slate-100 shadow-sm">
-                            <img
-                              src={checkoutData.pixQrCodeUrl}
-                              alt="QR Code Pix"
-                              className="w-44 h-44 object-contain rounded-xl mx-auto"
-                            />
-                          </div>
-                        ) : (
-                          <div className="w-44 h-44 bg-slate-100 rounded-xl flex items-center justify-center mx-auto text-slate-400 text-xs">
-                            Gerando QR Code...
-                          </div>
-                        )}
-
-                        <p className="text-xs text-slate-600">
-                          Aponte a câmera do aplicativo do seu banco para o QR Code acima ou use a chave Copia e Cola.
-                        </p>
-                      </div>
-
-                      {/* Pix Copia e Cola */}
-                      <div>
-                        <label className="text-[11px] font-bold text-slate-500 uppercase block mb-1">
-                          Código Pix Copia e Cola
-                        </label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            readOnly
-                            value={checkoutData?.pixCopiaECola || ''}
-                            className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-700 select-all focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleCopyPix}
-                            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
-                              copiedPix
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-900 hover:bg-slate-800 text-white'
-                            }`}
-                          >
-                            {copiedPix ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                <span>Copiado!</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5" />
-                                <span>Copiar</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-center gap-2 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
-                        <span>Aguardando confirmação do Mercado Pago... O acesso é liberado automaticamente após o pagamento.</span>
-                      </div>
-
-                      {/* Action Button */}
-                      <button
-                        type="button"
-                        onClick={handleConfirmPayment}
-                        disabled={isConfirmingPayment}
-                        className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold rounded-2xl text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2"
+                  {/* Ações de Redirecionamento e Verificação */}
+                  <div className="space-y-2.5 pt-1">
+                    {checkoutData?.checkoutUrl ? (
+                      <a
+                        href={checkoutData.checkoutUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-4 bg-gradient-to-r from-[#009ee3] to-[#007eb5] hover:from-[#008cd0] hover:to-[#006fa1] text-white font-black rounded-2xl text-sm transition cursor-pointer shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2 text-center"
                       >
-                        {isConfirmingPayment ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Consultando confirmação no Mercado Pago...</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span>Verificar Pagamento no Mercado Pago</span>
-                          </>
-                        )}
-                      </button>
+                        <ExternalLink className="w-4 h-4" />
+                        <span>Fazer Pagamento no Mercado Pago ➔</span>
+                      </a>
+                    ) : (
+                      <div className="w-full py-3.5 bg-slate-100 text-slate-500 font-bold rounded-2xl text-xs text-center">
+                        Gerando link seguro do Mercado Pago...
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-center gap-2 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+                      <span>Aguardando confirmação automática do Mercado Pago após a conclusão do pagamento.</span>
                     </div>
-                  )}
 
-                  {/* TAB 2: CARTÃO DE CRÉDITO */}
-                  {paymentMethod === 'credit_card' && (
-                    <div className="space-y-4 pt-2 text-center">
-                      <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center mx-auto text-blue-600">
-                        <CreditCard className="w-6 h-6" />
-                      </div>
-                      <div>
-                        <h4 className="text-base font-extrabold text-slate-900">Pagamento Seguro com Cartão de Crédito</h4>
-                        <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
-                          Para sua total segurança, o pagamento com cartão é processado diretamente pelo ambiente protegido do <strong>Mercado Pago</strong> com aprovação imediata e opções de parcelamento.
-                        </p>
-                      </div>
-
-                      <div className="pt-2 space-y-2.5 max-w-md mx-auto">
-                        {checkoutData?.checkoutUrl ? (
-                          <a
-                            href={checkoutData.checkoutUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-2xl text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 text-center"
-                          >
-                            <CreditCard className="w-4 h-4" />
-                            <span>Pagar com Cartão no Mercado Pago ➔</span>
-                          </a>
-                        ) : (
-                          <div className="text-xs text-slate-400">Gerando link do Mercado Pago...</div>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={handleConfirmPayment}
-                          disabled={isConfirmingPayment}
-                          className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-2xl text-xs transition cursor-pointer flex items-center justify-center gap-2"
-                        >
-                          {isConfirmingPayment ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>Consultando confirmação...</span>
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                              <span>Já realizei o pagamento no Mercado Pago — Verificar Liberação</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* TAB 3: BOLETO BANCÁRIO */}
-                  {paymentMethod === 'boleto' && (
-                    <div className="space-y-4 pt-2 text-center">
-                      <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
-                        <Receipt className="w-6 h-6" />
-                      </div>
-                      <div>
-                        <h4 className="text-base font-extrabold text-slate-900">Boleto Bancário via Mercado Pago</h4>
-                        <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto leading-relaxed">
-                          Gere o boleto bancário oficial do <strong>Mercado Pago</strong> para pagamento em qualquer banco ou aplicativo. A compensação ocorre em até 1 dia útil e libera automaticamente o acesso.
-                        </p>
-                      </div>
-
-                      <div className="pt-2 space-y-2.5 max-w-md mx-auto">
-                        {checkoutData?.checkoutUrl ? (
-                          <a
-                            href={checkoutData.checkoutUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-2xl text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 text-center"
-                          >
-                            <Receipt className="w-4 h-4" />
-                            <span>Gerar Boleto no Mercado Pago ➔</span>
-                          </a>
-                        ) : (
-                          <div className="text-xs text-slate-400">Gerando link do Mercado Pago...</div>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={handleConfirmPayment}
-                          disabled={isConfirmingPayment}
-                          className="w-full py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-2xl text-xs transition cursor-pointer flex items-center justify-center gap-2"
-                        >
-                          {isConfirmingPayment ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>Consultando compensação...</span>
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                              <span>Já paguei o boleto — Verificar Confirmação</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                    <button
+                      type="button"
+                      onClick={handleConfirmPayment}
+                      disabled={isConfirmingPayment}
+                      className="w-full py-3 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 font-bold rounded-2xl text-xs transition cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      {isConfirmingPayment ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Consultando confirmação no Mercado Pago...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span>Já realizei o pagamento no Mercado Pago — Verificar Liberação</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </>
               )}
             </div>
@@ -1664,7 +1483,7 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
         </div>
       )}
 
-      {/* MODAL DE PAGAMENTO PIX DA FATURA */}
+      {/* MODAL INFORMATIVO DE PAGAMENTO DE FATURA VIA MERCADO PAGO */}
       {selectedInvoiceForPayment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
           <div
@@ -1674,13 +1493,13 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
             {/* Header */}
             <div className="px-6 py-5 bg-[#142B4A] text-white flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-green-400 flex items-center justify-center text-zinc-950 font-black shadow-md">
-                  <QrCode className="w-5 h-5 text-zinc-950" />
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#009ee3] to-cyan-400 flex items-center justify-center text-white font-black shadow-md">
+                  <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-black text-lg">Pagar Fatura via PIX</h3>
+                  <h3 className="font-black text-lg">Pagamento de Fatura</h3>
                   <p className="text-xs text-slate-300">
-                    Fatura #{selectedInvoiceForPayment.id.replace(/^pay-tx-/, '').replace(/^SUB-/, '')}
+                    Fatura #{selectedInvoiceForPayment.id.replace(/^pay-tx-/, '').replace(/^SUB-/, '')} • Mercado Pago
                   </p>
                 </div>
               </div>
@@ -1699,7 +1518,7 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
                 <div className="flex justify-between items-center text-sm">
                   <span className="font-bold text-slate-600">Descrição:</span>
-                  <span className="font-black text-slate-900">{selectedInvoiceForPayment.itemName || selectedInvoiceForPayment.description}</span>
+                  <span className="font-black text-slate-900 text-right">{selectedInvoiceForPayment.itemName || selectedInvoiceForPayment.description}</span>
                 </div>
                 {selectedInvoiceForPayment.dueDate && (
                   <div className="flex justify-between items-center text-xs">
@@ -1725,97 +1544,59 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
                 </div>
               </div>
 
-              {/* Botão de Pagamento com Mercado Pago */}
+              {/* Informativo de Condições de Pagamento */}
+              <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-center gap-2 font-extrabold text-blue-950 text-xs">
+                  <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>Pagamento 100% Gerenciado pelo Mercado Pago</span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Ao clicar abaixo, você será direcionado à plataforma segura do <strong>Mercado Pago</strong> para escolher sua forma de pagamento:
+                </p>
+                <ul className="space-y-1.5 text-[11px] text-slate-700">
+                  <li className="flex items-center gap-2">
+                    <QrCode className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span><strong>PIX:</strong> QR Code gerado no Mercado Pago com liberação imediata.</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <CreditCard className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span><strong>Cartão de Crédito:</strong> Aprovação na hora com parcelamento.</span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Receipt className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span><strong>Boleto Bancário:</strong> Compensação em até 1 dia útil.</span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Botão Principal: Ir ao Mercado Pago */}
               <button
                 type="button"
                 onClick={() => handlePayInvoiceWithMercadoPago(selectedInvoiceForPayment)}
                 disabled={loadingMpRedirect === selectedInvoiceForPayment.id}
-                className="w-full py-3.5 bg-gradient-to-r from-[#009ee3] to-[#0082ba] hover:from-[#008cd0] hover:to-[#0074a6] text-white font-extrabold rounded-2xl text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2"
+                className="w-full py-4 bg-gradient-to-r from-[#009ee3] to-[#007eb5] hover:from-[#008cd0] hover:to-[#006fa1] text-white font-black rounded-2xl text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2"
               >
                 {loadingMpRedirect === selectedInvoiceForPayment.id ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Redirecionando para o Mercado Pago...</span>
+                    <span>Abrindo Mercado Pago...</span>
                   </>
                 ) : (
                   <>
                     <ExternalLink className="w-4 h-4" />
-                    <span>Pagar no Mercado Pago (Cartão, PIX ou Boleto)</span>
+                    <span>Fazer Pagamento no Mercado Pago ➔</span>
                   </>
                 )}
               </button>
 
-              <div className="relative flex py-1 items-center">
-                <div className="flex-grow border-t border-slate-200" />
-                <span className="flex-shrink mx-3 text-[10px] uppercase font-bold text-slate-400">Ou pague via PIX direto</span>
-                <div className="flex-grow border-t border-slate-200" />
-              </div>
-
-              {/* QR Code */}
-              <div className="flex flex-col items-center justify-center p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
-                <div className="p-3 bg-white rounded-2xl shadow-sm border border-slate-200">
-                  <img
-                    src={selectedInvoiceForPayment.pixQrCodeUrl || `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(selectedInvoiceForPayment.pixCopiaECola || '')}`}
-                    alt="QR Code PIX"
-                    className="w-48 h-48 object-contain"
-                  />
-                </div>
-                <div className="text-center space-y-1">
-                  <span className="font-bold text-slate-800 block text-xs">Abra o app do seu banco e escaneie o código QR</span>
-                  <span className="text-[11px] text-slate-500 block">Renovação e liberação automática dos créditos após o pagamento</span>
-                </div>
-              </div>
-
-              {/* Copia e Cola */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-slate-600 uppercase block">
-                  Ou pague pelo PIX Copia e Cola
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    readOnly
-                    value={selectedInvoiceForPayment.pixCopiaECola || ''}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-600 select-all focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedInvoiceForPayment.pixCopiaECola) {
-                        navigator.clipboard.writeText(selectedInvoiceForPayment.pixCopiaECola);
-                        setCopiedInvoicePix(true);
-                        setTimeout(() => setCopiedInvoicePix(false), 3000);
-                      }
-                    }}
-                    className={`px-4 py-2.5 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1.5 shrink-0 ${
-                      copiedInvoicePix
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-900 hover:bg-slate-800 text-white'
-                    }`}
-                  >
-                    {copiedInvoicePix ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Copiado!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copiar</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Botão de Confirmação */}
+              {/* Botão Secundário: Verificar Confirmação */}
               <button
                 type="button"
                 onClick={async () => {
                   setConfirmingInvoicePayment(true);
                   try {
                     const res = await api.confirmCheckout(selectedInvoiceForPayment.id);
-                    if (res && res.success) {
+                    if (res && (res.approved || res.success)) {
                       await loadInvoices();
                       onRefreshUser();
                       const paidInvoice: PaymentTransaction = {
@@ -1826,26 +1607,26 @@ export const CreditsView: React.FC<CreditsViewProps> = ({ user, onRefreshUser })
                       setSelectedInvoiceForPayment(null);
                       setSelectedInvoiceForReceipt(paidInvoice);
                     } else {
-                      alert('Não foi possível confirmar automaticamente. Caso já tenha pago, o sistema atualizará assim que o banco enviar o comprovante.');
+                      alert(res?.message || 'Pagamento ainda não foi confirmado pelo Mercado Pago. Conclua o pagamento na página do Mercado Pago e tente novamente em instantes.');
                     }
                   } catch (err: any) {
-                    alert(`Erro ao validar pagamento: ${err.message || 'Tente novamente.'}`);
+                    alert(err.message || 'Pagamento ainda não foi confirmado pelo Mercado Pago. Aguarde alguns instantes e tente novamente.');
                   } finally {
                     setConfirmingInvoicePayment(false);
                   }
                 }}
                 disabled={confirmingInvoicePayment}
-                className="w-full py-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-extrabold rounded-2xl text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2"
+                className="w-full py-3 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 font-bold rounded-2xl text-xs transition cursor-pointer flex items-center justify-center gap-2"
               >
                 {confirmingInvoicePayment ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Confirmando pagamento no banco...</span>
+                    <span>Consultando Mercado Pago...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Já Efetuei o Pagamento (Confirmar Quitação)</span>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>Já realizei o pagamento no Mercado Pago — Verificar Liberação</span>
                   </>
                 )}
               </button>

@@ -72,8 +72,21 @@ export function App() {
       if (meRes && meRes.user) {
         setUser(meRes.user);
         setProjects(projRes.projects || []);
-        // When logged in, navigate straight to panel (never show commercial landing page)
-        setActiveView(prev => (prev === 'landing' ? 'dashboard' : prev));
+        // Se retornou do Mercado Pago ou possui ?view=credits na URL, vai direto para a tela de planos/faturas
+        const urlParams = new URLSearchParams(window.location.search);
+        const requestedView = urlParams.get('view');
+        const hasPaymentReturn = Boolean(
+          urlParams.get('payment_status') ||
+          urlParams.get('collection_status') ||
+          urlParams.get('tx') ||
+          urlParams.get('external_reference')
+        );
+        if (requestedView === 'credits' || hasPaymentReturn) {
+          setActiveView('credits');
+        } else {
+          // When logged in, navigate straight to panel (never show commercial landing page)
+          setActiveView(prev => (prev === 'landing' ? 'dashboard' : prev));
+        }
       } else {
         clearActiveUserId();
         setUser(null);
