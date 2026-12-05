@@ -86,6 +86,15 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
   const [editingClient, setEditingClient] = useState<ClientItem | null>(null);
   const [isCreditsModalOpen, setIsCreditsModalOpen] = useState(false);
   const [selectedClientForCredits, setSelectedClientForCredits] = useState<ClientItem | null>(null);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [selectedClientForPassword, setSelectedClientForPassword] = useState<ClientItem | null>(null);
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(true);
+  const [submittingPassword, setSubmittingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSavedValue, setPasswordSavedValue] = useState<string | null>(null);
+  const [copiedNewCredentials, setCopiedNewCredentials] = useState(false);
 
   // Form states - Client
   const [formName, setFormName] = useState('');
@@ -414,6 +423,71 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
     setCreditAction('add');
     setCreditReason('Bônus promocional Super Admin');
     setIsCreditsModalOpen(true);
+  };
+
+  const openPasswordModal = (client: ClientItem) => {
+    setSelectedClientForPassword(client);
+    setNewPasswordInput('');
+    setConfirmPasswordInput('');
+    setShowNewPassword(true);
+    setPasswordError('');
+    setPasswordSavedValue(null);
+    setCopiedNewCredentials(false);
+    setIsPasswordModalOpen(true);
+  };
+
+  const handleGenerateRandomPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    let generated = '';
+    for (let i = 0; i < 8; i++) {
+      generated += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setNewPasswordInput(generated);
+    setConfirmPasswordInput(generated);
+    setShowNewPassword(true);
+    setPasswordError('');
+  };
+
+  const handleSaveUserPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedClientForPassword) return;
+
+    const cleanNew = newPasswordInput.trim();
+    const cleanConfirm = confirmPasswordInput.trim();
+
+    if (cleanNew.length < 4) {
+      setPasswordError('A nova senha deve ter pelo menos 4 caracteres.');
+      return;
+    }
+
+    if (cleanNew !== cleanConfirm) {
+      setPasswordError('A confirmação de senha não confere.');
+      return;
+    }
+
+    setSubmittingPassword(true);
+    setPasswordError('');
+    try {
+      await api.changeAdminUserPassword(selectedClientForPassword.id, cleanNew);
+      setPasswordSavedValue(cleanNew);
+      setSelectedClientForPassword({
+        ...selectedClientForPassword,
+        password: cleanNew,
+      });
+      await loadData();
+    } catch (err: any) {
+      setPasswordError(err.message || 'Não foi possível alterar a senha do usuário.');
+    } finally {
+      setSubmittingPassword(false);
+    }
+  };
+
+  const handleCopyNewCredentials = () => {
+    if (!selectedClientForPassword || !passwordSavedValue) return;
+    const text = `Acesso SuperLocução IA:\nSite: https://superlocucao.inforartes.com.br\nE-mail: ${selectedClientForPassword.email}\nNova Senha: ${passwordSavedValue}`;
+    navigator.clipboard.writeText(text);
+    setCopiedNewCredentials(true);
+    setTimeout(() => setCopiedNewCredentials(false), 3000);
   };
 
   const handleSaveClient = async (e: React.FormEvent) => {
@@ -1649,6 +1723,14 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
                             <div className="text-orange-400/90 font-mono text-[10px] flex items-center gap-1.5 pt-0.5">
                               <Lock className="w-3 h-3 text-orange-500/70" />
                               <span>Senha: <strong>{client.password || '123456'}</strong></span>
+                              <button
+                                type="button"
+                                onClick={() => openPasswordModal(client)}
+                                title="Alterar senha deste usuário"
+                                className="ml-1 px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[9px] font-sans font-bold transition cursor-pointer"
+                              >
+                                Alterar
+                              </button>
                             </div>
                           </div>
                         </td>
@@ -1719,6 +1801,16 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
                                 <span className="hidden sm:inline">Acessar Loja</span>
                               </button>
                             )}
+
+                            <button
+                              type="button"
+                              onClick={() => openPasswordModal(client)}
+                              title="Alterar Senha do Usuário"
+                              className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-bold transition cursor-pointer flex items-center gap-1"
+                            >
+                              <Key className="w-3.5 h-3.5" />
+                              <span className="hidden lg:inline">Senha</span>
+                            </button>
 
                             <button
                               onClick={() => openEditClientModal(client)}
@@ -3698,6 +3790,176 @@ export const AdminView: React.FC<AdminViewProps> = ({ onNavigate, onImpersonateU
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL: ALTERAR SENHA DO USUÁRIO */}
+      {/* ===================================================================== */}
+      {isPasswordModalOpen && selectedClientForPassword && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-[#161924] border border-zinc-700/80 rounded-3xl w-full max-w-md p-6 shadow-2xl relative space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Key className="w-5 h-5 text-amber-400" />
+                <span>Alterar Senha do Usuário</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsPasswordModalOpen(false)}
+                className="p-1 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-[#10121a] rounded-2xl border border-zinc-700/70 text-xs space-y-1">
+              <div className="text-zinc-400">Usuário / Supermercado:</div>
+              <div className="font-black text-white text-sm">
+                {selectedClientForPassword.companyName || selectedClientForPassword.name}
+              </div>
+              <div className="text-zinc-400 flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5 text-zinc-500" />
+                <span>{selectedClientForPassword.email}</span>
+              </div>
+              <div className="text-orange-400 font-mono text-[11px] pt-1">
+                Senha atual: <strong>{selectedClientForPassword.password || '123456'}</strong>
+              </div>
+            </div>
+
+            {passwordSavedValue ? (
+              <div className="space-y-4 text-xs">
+                <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 space-y-2 text-center">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+                  <div className="text-sm font-black text-emerald-300">
+                    Senha alterada com sucesso!
+                  </div>
+                  <p className="text-zinc-300">
+                    O usuário já pode acessar o sistema utilizando a nova senha abaixo:
+                  </p>
+                  <div className="px-3 py-2 bg-[#10121a] border border-emerald-500/30 rounded-xl font-mono text-sm font-black text-white tracking-wider">
+                    {passwordSavedValue}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyNewCredentials}
+                    className={`w-full py-3 rounded-xl font-black text-xs transition cursor-pointer flex items-center justify-center gap-2 ${
+                      copiedNewCredentials
+                        ? 'bg-emerald-500 text-zinc-950'
+                        : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40'
+                    }`}
+                  >
+                    {copiedNewCredentials ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        <span>Dados de Acesso Copiados!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        <span>Copiar E-mail e Nova Senha (para WhatsApp)</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsPasswordModalOpen(false)}
+                    className="w-full py-2.5 bg-[#10121a] hover:bg-zinc-800 text-zinc-300 rounded-xl font-bold transition cursor-pointer"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSaveUserPassword} className="space-y-4 text-xs">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-zinc-300 font-bold">Nova Senha *</label>
+                    <button
+                      type="button"
+                      onClick={handleGenerateRandomPassword}
+                      className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 transition cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Gerar senha aleatória</span>
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      required
+                      minLength={4}
+                      value={newPasswordInput}
+                      onChange={(e) => {
+                        setNewPasswordInput(e.target.value);
+                        setPasswordError('');
+                      }}
+                      placeholder="Digite a nova senha (mín. 4 caracteres)"
+                      className="w-full pl-9 pr-10 py-2.5 bg-[#10121a] border border-zinc-700/80 rounded-xl text-white font-mono focus:outline-none focus:border-orange-500"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition cursor-pointer"
+                      title={showNewPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-zinc-300 font-bold">Confirmar Nova Senha *</label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      required
+                      minLength={4}
+                      value={confirmPasswordInput}
+                      onChange={(e) => {
+                        setConfirmPasswordInput(e.target.value);
+                        setPasswordError('');
+                      }}
+                      placeholder="Repita a nova senha"
+                      className="w-full pl-9 pr-3 py-2.5 bg-[#10121a] border border-zinc-700/80 rounded-xl text-white font-mono focus:outline-none focus:border-orange-500"
+                    />
+                  </div>
+                </div>
+
+                {passwordError && (
+                  <div className="p-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 font-semibold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{passwordError}</span>
+                  </div>
+                )}
+
+                <div className="pt-2 flex justify-end gap-2 border-t border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setIsPasswordModalOpen(false)}
+                    className="px-4 py-2.5 bg-[#10121a] hover:bg-zinc-800 text-zinc-300 rounded-xl font-bold transition cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingPassword || !newPasswordInput.trim() || !confirmPasswordInput.trim()}
+                    className="px-5 py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 disabled:opacity-50 text-zinc-950 font-black rounded-xl transition cursor-pointer shadow-md flex items-center gap-1.5"
+                  >
+                    <Key className="w-3.5 h-3.5" />
+                    <span>{submittingPassword ? 'Salvando...' : 'Salvar Nova Senha'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

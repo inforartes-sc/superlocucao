@@ -2190,7 +2190,15 @@ apiRouter.post('/admin/users', (req: Request, res: Response) => {
 
 apiRouter.put('/admin/users/:id', (req: Request, res: Response) => {
   const userId = req.params.id;
-  const updates = req.body;
+  const updates = { ...req.body };
+  if (updates.password !== undefined) {
+    const cleanPwd = String(updates.password).trim();
+    if (!cleanPwd) {
+      delete updates.password;
+    } else {
+      updates.password = cleanPwd;
+    }
+  }
   
   const updated = db.updateUser(userId, updates);
   if (!updated) {
@@ -2198,6 +2206,32 @@ apiRouter.put('/admin/users/:id', (req: Request, res: Response) => {
   }
 
   res.json({ success: true, user: updated });
+});
+
+apiRouter.post('/admin/users/:id/password', (req: Request, res: Response) => {
+  const userId = req.params.id;
+  const rawPassword = req.body?.password;
+  const cleanPassword = typeof rawPassword === 'string' ? rawPassword.trim() : '';
+
+  if (!cleanPassword || cleanPassword.length < 4) {
+    return res.status(400).json({ error: 'A nova senha deve ter pelo menos 4 caracteres.' });
+  }
+
+  const user = db.getUser(userId);
+  if (!user) {
+    return res.status(404).json({ error: 'Usuário não encontrado.' });
+  }
+
+  const updated = db.updateUser(userId, { password: cleanPassword });
+  if (!updated) {
+    return res.status(500).json({ error: 'Não foi possível atualizar a senha do usuário.' });
+  }
+
+  res.json({
+    success: true,
+    user: updated,
+    message: `Senha de ${updated.companyName || updated.name} alterada com sucesso!`,
+  });
 });
 
 apiRouter.delete('/admin/users/:id', (req: Request, res: Response) => {

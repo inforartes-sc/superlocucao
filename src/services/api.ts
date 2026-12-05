@@ -479,6 +479,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
+  changeAdminUserPassword: (id: string, password: string) =>
+    request<{ success: boolean; user: User; message: string }>(`/admin/users/${id}/password`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
   deleteAdminUser: (id: string) =>
     request<{ success: boolean; message: string }>(`/admin/users/${id}`, {
       method: 'DELETE',
